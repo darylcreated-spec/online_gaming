@@ -4,6 +4,8 @@
  * Covers: Play Whe, Lotto Plus, Win For Life, Cash Pot, and Pick 4.
  */
 
+import { getTTNonDrawHoliday } from "./nlcb_holidays";
+
 export interface DrawCountdown {
   targetLabel: string;
   targetDateStr: string;
@@ -25,12 +27,16 @@ export function calculateNextDrawCountdown(
 
   let candidates: { diffMs: number; label: string; dateStr: string }[] = [];
 
-  for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+  for (let dayOffset = 0; dayOffset <= 10; dayOffset++) {
     const targetDate = new Date(astNow.getTime() + dayOffset * 86400000);
     const dayOfWeek = targetDate.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
     const y = targetDate.getUTCFullYear();
     const m = targetDate.getUTCMonth();
     const d = targetDate.getUTCDate();
+    const isoDate = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+    // Skip Trinidad & Tobago religious/public non-draw holidays (Good Friday, Corpus Christi, Christmas, etc.)
+    if (getTTNonDrawHoliday(isoDate).isHoliday) continue;
 
     let times: [number, number, string][] = [];
 

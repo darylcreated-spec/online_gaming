@@ -51,3 +51,16 @@ This version has breaking changes — APIs, conventions, and file structure may 
    - All multi-draw window capture rates (2-draw, 3-draw, 5-draw) and co-occurrence telemetry must be computed dynamically from the live database without static approximations.
 <!-- END:big-data-continuous-optimization -->
 
+<!-- BEGIN:nlcb-draw-schedule-invariants -->
+# Official Trinidad & Tobago NLCB Draw Schedule Invariants (AST / UTC-4)
+
+1. **Daily 7-Day Games (Monday to Sunday — NEVER skip Sunday)**:
+   - **Play Whe**: 4 draws daily (`10:30 AM` Morning, `1:00 PM` Midday, `4:00 PM` Afternoon, `7:00 PM` Evening AST), 7 days a week, suspended ONLY on Trinidad & Tobago religious/public non-draw holidays (`src/lib/nlcb_holidays.ts`: Good Friday, Corpus Christi, Christmas Day, plus movable lunar/religious holidays configured via `NLCB_EXTRA_HOLIDAYS`).
+   - **Pick 4**: 4 draws daily (`10:30 AM`, `1:00 PM`, `4:00 PM`, `7:00 PM` AST), 7 days a week, suspended ONLY on Trinidad & Tobago religious/public non-draw holidays.
+   - **Cash Pot**: 1 draw daily (`7:00 PM` AST), 7 days a week (Mon/Thu/Sat are official Sure Call 2x–4x Multiplier days), suspended ONLY on religious/public non-draw holidays.
+
+2. **Semi-Weekly Jackpot Games**:
+   - **Lotto Plus**: Wednesday & Saturday at `8:30 PM` AST (except religious/public non-draw holidays).
+   - **Win For Life**: Tuesday & Friday at `7:00 PM` AST (except religious/public non-draw holidays).
+<!-- END:nlcb-draw-schedule-invariants -->
+

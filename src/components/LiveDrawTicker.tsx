@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Clock, Calendar, RefreshCw } from "lucide-react";
 import ShareAppButton from "@/components/ShareAppButton";
+import { getTTNonDrawHoliday } from "@/lib/nlcb_holidays";
 
 interface NextDrawInfo {
   game: "Play Whe" | "Pick 4" | "Cash Pot" | "Lotto Plus" | "Win for Life";
@@ -56,6 +57,12 @@ export default function LiveDrawTicker({
       return new Date(Date.UTC(astYear, astMonth, astDay + dayOffset, hours + 4, minutes, 0, 0));
     };
 
+    const isNonDrawHolidayOffset = (dayOffset: number) => {
+      const dt = new Date(Date.UTC(astYear, astMonth, astDay + dayOffset));
+      const iso = dt.toISOString().split("T")[0];
+      return getTTNonDrawHoliday(iso).isHoliday;
+    };
+
     const dailySlots = [
       { name: "Morning", h: 10, m: 30, interval: 3.5 },
       { name: "Midday", h: 13, m: 0, interval: 2.5 },
@@ -63,8 +70,9 @@ export default function LiveDrawTicker({
       { name: "Evening", h: 19, m: 0, interval: 3.0 },
     ];
 
-    // Play Whe & Pick 4 draw daily Mon-Sun (4 draws/day: 10:30 AM, 1:00 PM, 4:00 PM, 7:00 PM AST)
-    for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    // Play Whe & Pick 4 draw daily Mon-Sun (4 draws/day) except T&T religious/public non-draw holidays
+    for (let dayOffset = 0; dayOffset <= 4; dayOffset++) {
+      if (isNonDrawHolidayOffset(dayOffset)) continue;
       for (const slot of dailySlots) {
         const target = makeASTDate(dayOffset, slot.h, slot.m);
         if (target.getTime() > now.getTime()) {
@@ -74,14 +82,17 @@ export default function LiveDrawTicker({
       }
     }
 
-    for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    // Cash Pot draws daily Mon-Sun at 7:00 PM AST except religious/public non-draw holidays
+    for (let dayOffset = 0; dayOffset <= 4; dayOffset++) {
+      if (isNonDrawHolidayOffset(dayOffset)) continue;
       const target = makeASTDate(dayOffset, 19, 0);
       if (target.getTime() > now.getTime()) {
         candidates.push({ game: "Cash Pot", gameKey: "cashpot", name: "Cash Pot Evening", date: target, intervalHrs: 24 });
       }
     }
 
-    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+    for (let dayOffset = 0; dayOffset <= 10; dayOffset++) {
+      if (isNonDrawHolidayOffset(dayOffset)) continue;
       const checkDay = (astDate.getUTCDay() + dayOffset) % 7;
       if (checkDay === 3 || checkDay === 6) {
         const target = makeASTDate(dayOffset, 20, 30);
@@ -91,7 +102,8 @@ export default function LiveDrawTicker({
       }
     }
 
-    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+    for (let dayOffset = 0; dayOffset <= 10; dayOffset++) {
+      if (isNonDrawHolidayOffset(dayOffset)) continue;
       const checkDay = (astDate.getUTCDay() + dayOffset) % 7;
       if (checkDay === 2 || checkDay === 5) {
         const target = makeASTDate(dayOffset, 19, 0);

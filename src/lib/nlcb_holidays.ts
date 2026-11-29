@@ -51,7 +51,10 @@ function addDaysISO(isoDateStr: string, deltaDays: number): string {
 
 function parseExtraHolidaysFromEnv(): Map<string, string> {
   const map = new Map<string, string>();
-  const raw = process.env.NLCB_EXTRA_HOLIDAYS;
+  const raw =
+    typeof process !== "undefined" && process.env
+      ? process.env.NLCB_EXTRA_HOLIDAYS || process.env.NEXT_PUBLIC_NLCB_EXTRA_HOLIDAYS
+      : undefined;
   if (!raw) return map;
 
   for (const token of raw.split(",")) {
