@@ -614,7 +614,21 @@ function generateMultiBallPortfolio(
   const usage = new Int16Array(M + 1);
   const usedKeys = new Set<string>();
   const slips: number[][] = [];
-  const penalty = guardEnabled ? (slipCount >= 10 ? 0.72 : slipCount >= 7 ? 0.56 : 0.4) : 0;
+  // Gumbel-calibrated anti-overlap repulsion (std(Gumbel)=1.28) spreads slips across the full drum when guardEnabled=true
+  const penalty = guardEnabled ? (slipCount >= 10 ? 2.55 : slipCount >= 7 ? 2.35 : 2.15) : 0;
+  const maxAllowedOverlap = cfg.game === "lotto-plus" ? 1 : 2;
+
+  const hasExcessiveOverlap = (cand: number[]): boolean => {
+    if (!guardEnabled || slips.length === 0) return false;
+    for (const prev of slips) {
+      let ov = 0;
+      for (let i = 0; i < K; i++) {
+        if (prev.includes(cand[i])) ov++;
+      }
+      if (ov > maxAllowedOverlap) return true;
+    }
+    return false;
+  };
 
   const passesEnvelope = (nums: number[]): boolean => {
     let sum = 0;
@@ -631,19 +645,20 @@ function generateMultiBallPortfolio(
 
   for (let s = 0; s < slipCount; s++) {
     let accepted: number[] | null = null;
-    for (let attempt = 0; attempt < 14; attempt++) {
+    for (let attempt = 0; attempt < 18; attempt++) {
       const cand = sampleWeightedTopK(logits, usage, penalty, 1, M, K, rng);
       const key = cand.join("-");
       if (usedKeys.has(key)) continue;
+      if (attempt < 12 && hasExcessiveOverlap(cand)) continue;
       if (weights.k6 > 0 && !passesEnvelope(cand)) {
-        if (rng() < weights.k6 && attempt < 12) continue;
+        if (rng() < weights.k6 && attempt < 15) continue;
       }
       accepted = cand;
       usedKeys.add(key);
       break;
     }
     if (!accepted) {
-      accepted = sampleWeightedTopK(logits, usage, penalty * 1.2, 1, M, K, rng);
+      accepted = sampleWeightedTopK(logits, usage, penalty * 1.25, 1, M, K, rng);
       usedKeys.add(accepted.join("-"));
     }
     for (let i = 0; i < K; i++) usage[accepted[i]]++;
@@ -842,60 +857,97 @@ function runMultiBallRngLab(
 
   if (autoTune && trainEnd - trainStart >= 20) {
     const optRng = createMulberry32((seed ^ 0x9e3779b9) >>> 0);
+    const totalTrain = trainEnd - trainStart;
+    const useValSplit = totalTrain >= 45;
+    const valStart = useValSplit ? trainStart + Math.floor(totalTrain * 0.68) : trainStart;
+    const fitEnd = useValSplit ? valStart : trainEnd;
+    const fitLen = Math.max(1, fitEnd - trainStart);
+
+    const l2Penalty = (w: RngWeights, winLen: number): number => {
+      const norm = w.k1 * w.k1 + w.k2 * w.k2 + w.k3 * w.k3 + w.k4 * w.k4;
+      const sharp = Math.pow(Math.max(0, 1.35 - w.temperature), 2) * 3.5;
+      return (norm * 1.4 + sharp) * Math.max(1, winLen / 45);
+    };
+
     const candidates: Array<{ w: RngWeights; score: number }> = [];
     const anchors: RngWeights[] = [
       pureRandomWeights,
+      { k1: 0, k2: 0, k3: 0, k4: 0, temperature: 2.0, k6: 0.75 },
+      { k1: 0.3, k2: 0.35, k3: 0.25, k4: 0.25, temperature: 1.85, k6: 0.75 },
       defaultSeedWeights,
-      { k1: 0.3, k2: 2.0, k3: 0.6, k4: 0.5, temperature: 0.95, k6: 0.85 },
-      { k1: 1.5, k2: 0.4, k3: 1.1, k4: 0.8, temperature: 0.95, k6: 0.8 },
-      { k1: 0.9, k2: 0.9, k3: 0.9, k4: 0.9, temperature: 1.35, k6: 0.7 },
-      { k1: 0.5, k2: 1.1, k3: 1.7, k4: 1.2, temperature: 0.8, k6: 0.65 }
+      { k1: 0.25, k2: 1.0, k3: 0.4, k4: 0.35, temperature: 1.5, k6: 0.8 },
+      { k1: 0.85, k2: 0.35, k3: 0.65, k4: 0.45, temperature: 1.45, k6: 0.7 }
     ];
 
     const evalCand = (g: RngWeights) => {
       const clean = sanitizeWeights(g, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      candidates.push({ w: clean, score: scoreFitness(metrics) });
+      candidates.push({ w: clean, score: scoreFitness(metrics) - l2Penalty(clean, fitLen) });
     };
 
     for (const a of anchors) evalCand(a);
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 36; i++) {
       evalCand({
-        k1: optRng() * 2.6,
-        k2: optRng() * 2.6,
-        k3: optRng() * 2.6,
-        k4: optRng() * 2.6,
-        temperature: 0.35 + optRng() * 2.5,
-        k6: optRng()
+        k1: optRng() * 1.5,
+        k2: optRng() * 1.5,
+        k3: optRng() * 1.5,
+        k4: optRng() * 1.5,
+        temperature: 1.1 + optRng() * 2.2,
+        k6: 0.35 + optRng() * 0.65
       });
     }
 
     candidates.sort((a, b) => b.score - a.score);
     const elites = candidates.slice(0, 3);
-    let best = elites[0];
+    const finalists: RngWeights[] = [
+      pureRandomWeights,
+      { k1: 0, k2: 0, k3: 0, k4: 0, temperature: 2.0, k6: 0.75 },
+      ...candidates.slice(0, 8).map((c) => c.w)
+    ];
     const keys: Array<keyof RngWeights> = ["k1", "k2", "k3", "k4", "temperature", "k6"];
 
-    for (let iter = 0; iter < 22; iter++) {
+    for (let iter = 0; iter < 16; iter++) {
       const parent = elites[iter % elites.length].w;
       const child: RngWeights = { ...parent };
-      const stepScale = iter < 12 ? 0.45 : 0.2;
+      const stepScale = iter < 9 ? 0.35 : 0.16;
       const numMut = optRng() < 0.5 ? 1 : 2;
       for (let m = 0; m < numMut; m++) {
         const k = keys[Math.floor(optRng() * keys.length)];
-        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.6 : stepScale * 1.35);
+        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.5 : stepScale);
         child[k] = child[k] + delta;
       }
       const clean = sanitizeWeights(child, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      const sc = scoreFitness(metrics);
-      if (sc > best.score) {
-        best = { w: clean, score: sc };
-        elites[0] = best;
+      const sc = scoreFitness(metrics) - l2Penalty(clean, fitLen);
+      if (sc > elites[0].score) {
+        elites[0] = { w: clean, score: sc };
+        finalists.push(clean);
       }
     }
-    activeWeights = best.w;
+
+    if (!useValSplit) {
+      activeWeights = elites[0].w;
+    } else {
+      const valLen = Math.max(1, trainEnd - valStart);
+      let bestW = pureRandomWeights;
+      let bestVal = -Infinity;
+      const seen = new Set<string>();
+      for (const f of finalists) {
+        const key = `${f.k1}|${f.k2}|${f.k3}|${f.k4}|${f.temperature}|${f.k6}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const { metrics } = evaluateRange(f, valStart, trainEnd, false);
+        optimizerEvaluations++;
+        const vSc = scoreFitness(metrics) - l2Penalty(f, valLen) * 1.25;
+        if (vSc > bestVal) {
+          bestVal = vSc;
+          bestW = f;
+        }
+      }
+      activeWeights = bestW;
+    }
   }
 
   const calibEval = evaluateRange(activeWeights, trainStart, trainEnd, false);
@@ -1384,60 +1436,93 @@ function runPlayWheRngLab(
 
   if (autoTune && trainEnd - trainStart >= 30) {
     const optRng = createMulberry32((seed ^ 0x9e3779b9) >>> 0);
+    const totalTrain = trainEnd - trainStart;
+    const useValSplit = totalTrain >= 60;
+    const valStart = useValSplit ? trainStart + Math.floor(totalTrain * 0.68) : trainStart;
+    const fitEnd = useValSplit ? valStart : trainEnd;
+    const fitLen = Math.max(1, fitEnd - trainStart);
+
+    const l2Penalty = (w: RngWeights, winLen: number): number => {
+      const norm = w.k1 * w.k1 + w.k2 * w.k2 + w.k3 * w.k3 + w.k4 * w.k4;
+      const sharp = Math.pow(Math.max(0, 1.25 - w.temperature), 2) * 3.0;
+      return (norm * 1.3 + sharp) * Math.max(1, winLen / 60);
+    };
+
     const candidates: Array<{ w: RngWeights; score: number }> = [];
     const anchors: RngWeights[] = [
       pureRandomWeights,
       defaultSeedWeights,
-      { k1: 2.0, k2: 0.4, k3: 0.6, k4: 0.8, temperature: 1.0, k6: 0.2 },
-      { k1: 0.5, k2: 1.6, k3: 1.4, k4: 0.8, temperature: 0.9, k6: 0.5 },
-      { k1: 0.8, k2: 0.8, k3: 0.8, k4: 1.8, temperature: 1.1, k6: 0.6 },
-      { k1: 1.2, k2: 1.0, k3: 1.0, k4: 1.0, temperature: 1.5, k6: 0.8 }
+      { k1: 0.4, k2: 0.3, k3: 0.35, k4: 0.35, temperature: 1.8, k6: 0.35 },
+      { k1: 1.0, k2: 0.4, k3: 0.5, k4: 0.6, temperature: 1.3, k6: 0.25 },
+      { k1: 0.5, k2: 1.0, k3: 0.9, k4: 0.5, temperature: 1.35, k6: 0.45 },
+      { k1: 0.6, k2: 0.6, k3: 0.6, k4: 1.1, temperature: 1.5, k6: 0.5 }
     ];
 
     const evalCand = (g: RngWeights) => {
       const clean = sanitizeWeights(g, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      candidates.push({ w: clean, score: scoreFitness(metrics) });
+      candidates.push({ w: clean, score: scoreFitness(metrics) - l2Penalty(clean, fitLen) });
     };
 
     for (const a of anchors) evalCand(a);
-    for (let i = 0; i < 44; i++) {
+    for (let i = 0; i < 36; i++) {
       evalCand({
-        k1: optRng() * 2.6,
-        k2: optRng() * 2.6,
-        k3: optRng() * 2.6,
-        k4: optRng() * 2.6,
-        temperature: 0.35 + optRng() * 2.5,
-        k6: optRng()
+        k1: optRng() * 1.5,
+        k2: optRng() * 1.5,
+        k3: optRng() * 1.5,
+        k4: optRng() * 1.5,
+        temperature: 1.05 + optRng() * 2.2,
+        k6: optRng() * 0.85
       });
     }
 
     candidates.sort((a, b) => b.score - a.score);
     const elites = candidates.slice(0, 3);
-    let best = elites[0];
+    const finalists: RngWeights[] = [pureRandomWeights, ...candidates.slice(0, 8).map((c) => c.w)];
     const keys: Array<keyof RngWeights> = ["k1", "k2", "k3", "k4", "temperature", "k6"];
 
-    for (let iter = 0; iter < 24; iter++) {
+    for (let iter = 0; iter < 16; iter++) {
       const parent = elites[iter % elites.length].w;
       const child: RngWeights = { ...parent };
-      const stepScale = iter < 13 ? 0.45 : 0.2;
+      const stepScale = iter < 9 ? 0.35 : 0.16;
       const numMut = optRng() < 0.5 ? 1 : 2;
       for (let m = 0; m < numMut; m++) {
         const k = keys[Math.floor(optRng() * keys.length)];
-        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.6 : stepScale * 1.35);
+        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.5 : stepScale);
         child[k] = child[k] + delta;
       }
       const clean = sanitizeWeights(child, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      const sc = scoreFitness(metrics);
-      if (sc > best.score) {
-        best = { w: clean, score: sc };
-        elites[0] = best;
+      const sc = scoreFitness(metrics) - l2Penalty(clean, fitLen);
+      if (sc > elites[0].score) {
+        elites[0] = { w: clean, score: sc };
+        finalists.push(clean);
       }
     }
-    activeWeights = best.w;
+
+    if (!useValSplit) {
+      activeWeights = elites[0].w;
+    } else {
+      const valLen = Math.max(1, trainEnd - valStart);
+      let bestW = pureRandomWeights;
+      let bestVal = -Infinity;
+      const seen = new Set<string>();
+      for (const f of finalists) {
+        const key = `${f.k1}|${f.k2}|${f.k3}|${f.k4}|${f.temperature}|${f.k6}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const { metrics } = evaluateRange(f, valStart, trainEnd, false);
+        optimizerEvaluations++;
+        const vSc = scoreFitness(metrics) - l2Penalty(f, valLen) * 1.25;
+        if (vSc > bestVal) {
+          bestVal = vSc;
+          bestW = f;
+        }
+      }
+      activeWeights = bestW;
+    }
   }
 
   const calibEval = evaluateRange(activeWeights, trainStart, trainEnd, false);
@@ -2015,60 +2100,99 @@ function runPick4RngLab(
 
   if (autoTune && trainEnd - trainStart >= 30) {
     const optRng = createMulberry32((seed ^ 0x9e3779b9) >>> 0);
+    const totalTrain = trainEnd - trainStart;
+    const useValSplit = totalTrain >= 60;
+    const valStart = useValSplit ? trainStart + Math.floor(totalTrain * 0.68) : trainStart;
+    const fitEnd = useValSplit ? valStart : trainEnd;
+    const fitLen = Math.max(1, fitEnd - trainStart);
+
+    const l2Penalty = (w: RngWeights, winLen: number): number => {
+      const norm = w.k1 * w.k1 + w.k2 * w.k2 + w.k3 * w.k3 + w.k4 * w.k4;
+      const sharp = Math.pow(Math.max(0, 1.2 - w.temperature), 2) * 3.0;
+      // Gently anchor Pick 4 twin-mix k6 near historical ~35-45% twin rate unless validation proves otherwise
+      const twinPrior = Math.pow(Math.max(0, 0.22 - w.k6), 2) * 8.0;
+      return (norm * 1.1 + sharp + twinPrior) * Math.max(1, winLen / 60);
+    };
+
     const candidates: Array<{ w: RngWeights; score: number }> = [];
     const anchors: RngWeights[] = [
       pureRandomWeights,
+      { k1: 0, k2: 0, k3: 0, k4: 0, temperature: 2.0, k6: 0.4 },
       defaultSeedWeights,
-      { k1: 1.2, k2: 1.5, k3: 0.7, k4: 0.5, temperature: 0.95, k6: 0.0 },
-      { k1: 0.5, k2: 0.7, k3: 1.4, k4: 1.3, temperature: 1.0, k6: 0.35 },
-      { k1: 1.0, k2: 1.0, k3: 1.0, k4: 1.0, temperature: 1.4, k6: 0.5 },
-      { k1: 0.4, k2: 1.8, k3: 1.2, k4: 0.4, temperature: 0.85, k6: 0.2 }
+      { k1: 0.5, k2: 0.6, k3: 0.4, k4: 0.4, temperature: 1.5, k6: 0.35 },
+      { k1: 0.4, k2: 0.5, k3: 0.9, k4: 0.8, temperature: 1.35, k6: 0.4 },
+      { k1: 0.8, k2: 0.9, k3: 0.5, k4: 0.4, temperature: 1.3, k6: 0.28 }
     ];
 
     const evalCand = (g: RngWeights) => {
       const clean = sanitizeWeights(g, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      candidates.push({ w: clean, score: scoreFitness(metrics) });
+      candidates.push({ w: clean, score: scoreFitness(metrics) - l2Penalty(clean, fitLen) });
     };
 
     for (const a of anchors) evalCand(a);
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 36; i++) {
       evalCand({
-        k1: optRng() * 2.6,
-        k2: optRng() * 2.6,
-        k3: optRng() * 2.6,
-        k4: optRng() * 2.6,
-        temperature: 0.35 + optRng() * 2.5,
-        k6: optRng()
+        k1: optRng() * 1.5,
+        k2: optRng() * 1.5,
+        k3: optRng() * 1.5,
+        k4: optRng() * 1.5,
+        temperature: 1.05 + optRng() * 2.2,
+        k6: 0.2 + optRng() * 0.55
       });
     }
 
     candidates.sort((a, b) => b.score - a.score);
     const elites = candidates.slice(0, 3);
-    let best = elites[0];
+    const finalists: RngWeights[] = [
+      pureRandomWeights,
+      { k1: 0, k2: 0, k3: 0, k4: 0, temperature: 2.0, k6: 0.4 },
+      ...candidates.slice(0, 8).map((c) => c.w)
+    ];
     const keys: Array<keyof RngWeights> = ["k1", "k2", "k3", "k4", "temperature", "k6"];
 
-    for (let iter = 0; iter < 22; iter++) {
+    for (let iter = 0; iter < 16; iter++) {
       const parent = elites[iter % elites.length].w;
       const child: RngWeights = { ...parent };
-      const stepScale = iter < 12 ? 0.45 : 0.2;
+      const stepScale = iter < 9 ? 0.35 : 0.16;
       const numMut = optRng() < 0.5 ? 1 : 2;
       for (let m = 0; m < numMut; m++) {
         const k = keys[Math.floor(optRng() * keys.length)];
-        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.6 : stepScale * 1.35);
+        const delta = (optRng() * 2 - 1) * (k === "k6" ? stepScale * 0.5 : stepScale);
         child[k] = child[k] + delta;
       }
       const clean = sanitizeWeights(child, defaultSeedWeights);
-      const { metrics } = evaluateRange(clean, trainStart, trainEnd, false);
+      const { metrics } = evaluateRange(clean, trainStart, fitEnd, false);
       optimizerEvaluations++;
-      const sc = scoreFitness(metrics);
-      if (sc > best.score) {
-        best = { w: clean, score: sc };
-        elites[0] = best;
+      const sc = scoreFitness(metrics) - l2Penalty(clean, fitLen);
+      if (sc > elites[0].score) {
+        elites[0] = { w: clean, score: sc };
+        finalists.push(clean);
       }
     }
-    activeWeights = best.w;
+
+    if (!useValSplit) {
+      activeWeights = elites[0].w;
+    } else {
+      const valLen = Math.max(1, trainEnd - valStart);
+      let bestW = pureRandomWeights;
+      let bestVal = -Infinity;
+      const seen = new Set<string>();
+      for (const f of finalists) {
+        const key = `${f.k1}|${f.k2}|${f.k3}|${f.k4}|${f.temperature}|${f.k6}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const { metrics } = evaluateRange(f, valStart, trainEnd, false);
+        optimizerEvaluations++;
+        const vSc = scoreFitness(metrics) - l2Penalty(f, valLen) * 1.25;
+        if (vSc > bestVal) {
+          bestVal = vSc;
+          bestW = f;
+        }
+      }
+      activeWeights = bestW;
+    }
   }
 
   const calibEval = evaluateRange(activeWeights, trainStart, trainEnd, false);

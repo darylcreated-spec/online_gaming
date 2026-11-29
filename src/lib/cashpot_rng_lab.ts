@@ -430,27 +430,42 @@ export function generatePortfolioForFrame(
   const usedKeys = new Set<string>();
   const slips: number[][] = [];
 
-  // Scale anti-crowding penalty based on portfolio size (keeps all 20 balls active for 7-10 slips)
-  const penalty = antiCrowding ? (slipCount >= 10 ? 0.85 : slipCount >= 7 ? 0.65 : 0.45) : 0;
+  // Strong Gumbel-calibrated anti-overlap repulsion (std(Gumbel)=1.28) keeps all 20 balls covered across 5-10 slips
+  const penalty = antiCrowding ? (slipCount >= 10 ? 2.6 : slipCount >= 7 ? 2.35 : 2.15) : 0;
+  const maxAllowedOverlap = slipCount >= 10 ? 2 : 2;
+
+  const hasExcessiveOverlap = (cand: number[]): boolean => {
+    if (!antiCrowding || slips.length === 0) return false;
+    for (const prev of slips) {
+      let ov = 0;
+      for (let i = 0; i < 5; i++) {
+        if (prev.includes(cand[i])) ov++;
+      }
+      if (ov > maxAllowedOverlap) return true;
+    }
+    return false;
+  };
 
   for (let s = 0; s < slipCount; s++) {
     let accepted: number[] | null = null;
-    for (let attempt = 0; attempt < 14; attempt++) {
+    for (let attempt = 0; attempt < 18; attempt++) {
       const cand = sampleWeightedFiveBalls(logits, usage, penalty, rng);
       const key = `${cand[0]}-${cand[1]}-${cand[2]}-${cand[3]}-${cand[4]}`;
       if (usedKeys.has(key)) continue;
 
+      if (attempt < 12 && hasExcessiveOverlap(cand)) continue;
+
       if (genome.sumParityGuard > 0 && !passesSumParityGuard(cand)) {
         // Probabilistic enforcement: guard=1.0 strictly enforces, guard=0.5 enforces 50% of attempts
-        if (rng() < genome.sumParityGuard && attempt < 12) continue;
+        if (rng() < genome.sumParityGuard && attempt < 15) continue;
       }
       accepted = cand;
       usedKeys.add(key);
       break;
     }
     if (!accepted) {
-      // Fallback: pick any unique distinct 5-ball combination
-      const fallback = sampleWeightedFiveBalls(logits, usage, penalty * 1.2, rng);
+      // Fallback: pick any unique distinct 5-ball combination with extra repulsion
+      const fallback = sampleWeightedFiveBalls(logits, usage, penalty * 1.25, rng);
       accepted = fallback;
       usedKeys.add(`${fallback[0]}-${fallback[1]}-${fallback[2]}-${fallback[3]}-${fallback[4]}`);
     }
@@ -690,7 +705,7 @@ function runPureRandomBenchmark(
 }
 
 // ============================================================================
-// Evolutionary Optimizer (Strictly On Calibration Window — Zero Test Leakage!)
+// Regularized Evolutionary Optimizer (Inner Train/Validation Split + L2 Shrinkage — Zero Test Leakage!)
 // ============================================================================
 function optimizeGenomeOnCalibration(
   draws: CashPotHistoricalRow[],
@@ -704,20 +719,38 @@ function optimizeGenomeOnCalibration(
   antiCrowding: boolean
 ): { bestGenome: CashPotRngGenome; evaluations: number } {
   const rng = createMulberry32((baseSeed ^ 0x9e3779b9) >>> 0);
-  const candidates: Array<{ genome: CashPotRngGenome; score: number }> = [];
+  const candidates: Array<{ genome: CashPotRngGenome; fitScore: number }> = [];
   let evaluations = 0;
 
-  // Seed with interpretable anchors + 48 diverse random genomes
+  const totalTrain = Math.max(1, trainEnd - trainStart);
+  const useValSplit = totalTrain >= 40;
+  const valStart = useValSplit ? trainStart + Math.floor(totalTrain * 0.68) : trainStart;
+
+  const l2Penalty = (g: CashPotRngGenome, windowLen: number): number => {
+    const wNorm =
+      g.wRecency * g.wRecency +
+      g.wOverdue * g.wOverdue +
+      g.wMarkov * g.wMarkov +
+      g.wCooccur * g.wCooccur;
+    const sharpPen = Math.pow(Math.max(0, 1.35 - g.temperature), 2) * 3.5;
+    // Scale gently with calibration window size so noisy weights shrink toward uniform
+    return (wNorm * 1.15 + sharpPen) * Math.max(1, windowLen / 45);
+  };
+
+  // Seed with interpretable low-variance anchors + 40 regularized random genomes
   const anchors: CashPotRngGenome[] = [
     PURE_RANDOM_GENOME,
+    { wRecency: 0.0, wOverdue: 0.0, wMarkov: 0.0, wCooccur: 0.0, temperature: 2.0, sumParityGuard: 0.8 },
+    { wRecency: 0.35, wOverdue: 0.35, wMarkov: 0.25, wCooccur: 0.25, temperature: 1.8, sumParityGuard: 0.8 },
     DEFAULT_TUNED_SEED_GENOME,
-    { wRecency: 1.4, wOverdue: 0.4, wMarkov: 1.2, wCooccur: 0.8, temperature: 0.9, sumParityGuard: 0.85 },
-    { wRecency: 0.4, wOverdue: 1.8, wMarkov: 0.7, wCooccur: 0.6, temperature: 1.0, sumParityGuard: 0.75 },
-    { wRecency: 1.0, wOverdue: 1.0, wMarkov: 1.0, wCooccur: 1.0, temperature: 1.4, sumParityGuard: 0.9 },
-    { wRecency: 0.6, wOverdue: 0.5, wMarkov: 1.8, wCooccur: 1.4, temperature: 0.75, sumParityGuard: 0.6 }
+    { wRecency: 0.7, wOverdue: 0.3, wMarkov: 0.6, wCooccur: 0.4, temperature: 1.5, sumParityGuard: 0.85 },
+    { wRecency: 0.25, wOverdue: 0.9, wMarkov: 0.4, wCooccur: 0.3, temperature: 1.6, sumParityGuard: 0.75 }
   ];
 
-  const evalAndPush = (g: CashPotRngGenome) => {
+  const fitEnd = useValSplit ? valStart : trainEnd;
+  const fitLen = Math.max(1, fitEnd - trainStart);
+
+  const evalFit = (g: CashPotRngGenome) => {
     const clean = sanitizeGenome(g);
     const { metrics } = evaluateGenomeOnRange(
       draws,
@@ -725,33 +758,40 @@ function optimizeGenomeOnCalibration(
       actualMasks,
       clean,
       trainStart,
-      trainEnd,
+      fitEnd,
       slipCount,
       baseSeed,
       antiCrowding,
       false
     );
     evaluations++;
-    candidates.push({ genome: clean, score: scoreFitness(metrics, objective) });
+    candidates.push({
+      genome: clean,
+      fitScore: scoreFitness(metrics, objective) - l2Penalty(clean, fitLen)
+    });
   };
 
-  for (const a of anchors) evalAndPush(a);
+  for (const a of anchors) evalFit(a);
 
-  for (let i = 0; i < 48; i++) {
-    evalAndPush({
-      wRecency: rng() * 2.6,
-      wOverdue: rng() * 2.6,
-      wMarkov: rng() * 2.6,
-      wCooccur: rng() * 2.6,
-      temperature: 0.35 + rng() * 2.65,
-      sumParityGuard: rng()
+  for (let i = 0; i < 40; i++) {
+    evalFit({
+      wRecency: rng() * 1.5,
+      wOverdue: rng() * 1.5,
+      wMarkov: rng() * 1.5,
+      wCooccur: rng() * 1.5,
+      temperature: 1.1 + rng() * 2.2,
+      sumParityGuard: 0.4 + rng() * 0.6
     });
   }
 
-  // Stage 2: Local evolutionary mutation around top 3 calibration elites
-  candidates.sort((a, b) => b.score - a.score);
+  // Stage 2: Local regularized mutation around top 3 inner-fit elites
+  candidates.sort((a, b) => b.fitScore - a.fitScore);
   const elites = candidates.slice(0, 3);
-  let best = elites[0];
+  const finalistPool: CashPotRngGenome[] = [
+    PURE_RANDOM_GENOME,
+    { wRecency: 0.0, wOverdue: 0.0, wMarkov: 0.0, wCooccur: 0.0, temperature: 2.0, sumParityGuard: 0.8 },
+    ...candidates.slice(0, 8).map((c) => c.genome)
+  ];
 
   const keys: Array<keyof CashPotRngGenome> = [
     "wRecency",
@@ -762,15 +802,14 @@ function optimizeGenomeOnCalibration(
     "sumParityGuard"
   ];
 
-  for (let iter = 0; iter < 26; iter++) {
+  for (let iter = 0; iter < 18; iter++) {
     const parent = elites[iter % elites.length].genome;
     const child: CashPotRngGenome = { ...parent };
-    // Mutate 1 or 2 knobs with decaying step size
-    const stepScale = iter < 14 ? 0.45 : 0.2;
+    const stepScale = iter < 10 ? 0.35 : 0.16;
     const numMut = rng() < 0.5 ? 1 : 2;
     for (let m = 0; m < numMut; m++) {
       const k = keys[Math.floor(rng() * keys.length)];
-      const delta = (rng() * 2 - 1) * (k === "sumParityGuard" ? stepScale * 0.6 : stepScale * 1.4);
+      const delta = (rng() * 2 - 1) * (k === "sumParityGuard" ? stepScale * 0.5 : stepScale);
       child[k] = child[k] + delta;
     }
     const clean = sanitizeGenome(child);
@@ -780,6 +819,40 @@ function optimizeGenomeOnCalibration(
       actualMasks,
       clean,
       trainStart,
+      fitEnd,
+      slipCount,
+      baseSeed,
+      antiCrowding,
+      false
+    );
+    evaluations++;
+    const sc = scoreFitness(metrics, objective) - l2Penalty(clean, fitLen);
+    if (sc > elites[0].fitScore) {
+      elites[0] = { genome: clean, fitScore: sc };
+      finalistPool.push(clean);
+    }
+  }
+
+  if (!useValSplit) {
+    return { bestGenome: elites[0].genome, evaluations };
+  }
+
+  // Stage 3: Select winner strictly on HELD-OUT Inner Validation Fold [valStart .. trainEnd] (minus L2 shrinkage)
+  const valLen = Math.max(1, trainEnd - valStart);
+  let bestValGenome = PURE_RANDOM_GENOME;
+  let bestValScore = -Infinity;
+  const seen = new Set<string>();
+
+  for (const cand of finalistPool) {
+    const key = `${cand.wRecency}|${cand.wOverdue}|${cand.wMarkov}|${cand.wCooccur}|${cand.temperature}|${cand.sumParityGuard}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const { metrics } = evaluateGenomeOnRange(
+      draws,
+      frames,
+      actualMasks,
+      cand,
+      valStart,
       trainEnd,
       slipCount,
       baseSeed,
@@ -787,14 +860,14 @@ function optimizeGenomeOnCalibration(
       false
     );
     evaluations++;
-    const sc = scoreFitness(metrics, objective);
-    if (sc > best.score) {
-      best = { genome: clean, score: sc };
-      elites[0] = best;
+    const vScore = scoreFitness(metrics, objective) - l2Penalty(cand, valLen) * 1.25;
+    if (vScore > bestValScore) {
+      bestValScore = vScore;
+      bestValGenome = cand;
     }
   }
 
-  return { bestGenome: best.genome, evaluations };
+  return { bestGenome: bestValGenome, evaluations };
 }
 
 // ============================================================================
