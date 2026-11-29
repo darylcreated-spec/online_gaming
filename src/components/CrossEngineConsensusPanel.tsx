@@ -639,16 +639,28 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                 {data.lockScoreboard.map((row) => {
                   const isPos = row.netProfitTT >= 0;
                   const isPortfolio = row.engineName === "Consensus Zero-Overlap 5";
+                  const isRngLab = row.engineName === "RNG Lab (Calibrated 7)";
                   return (
                     <tr
                       key={row.engineName}
-                      className={isPortfolio ? "bg-emerald-500/10 hover:bg-emerald-500/15" : "hover:bg-slate-900/50"}
+                      className={
+                        isPortfolio
+                          ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isRngLab
+                          ? "bg-sky-500/10 hover:bg-sky-500/15"
+                          : "hover:bg-slate-900/50"
+                      }
                     >
                       <td className="px-3 py-2.5 font-semibold text-white whitespace-nowrap">
                         {row.engineName}
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isRngLab && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[10px] font-bold uppercase">
+                            Calibrated
                           </span>
                         )}
                       </td>

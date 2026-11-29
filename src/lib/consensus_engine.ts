@@ -41,6 +41,8 @@ import {
   computeWinForLifeFormulaPick
 } from "@/lib/winning_formula_engine";
 import { runFastCashEngine } from "@/lib/fastcash_engine";
+import { runCashPotRngLab } from "@/lib/cashpot_rng_lab";
+import { runMultiGameRngLab } from "@/lib/multi_game_rng_lab";
 import { CHINAPOO_CHART } from "@/lib/playwhe";
 
 export type ConsensusGameKey = Lucky7GameKey;
@@ -1255,6 +1257,73 @@ export async function computeCrossEngineConsensus(
     }
   } catch (err: any) {
     console.warn(`[ConsensusEngine] Optional engine warning for ${game}:`, err?.message);
+  }
+
+  // 2.5 Calibrated Walk-Forward RNG Lab (All 5 Core Games — Intentionally Skipped on Fast Cash)
+  try {
+    if (game === "cashpot" && histDraws.length >= 60) {
+      const cpRng = runCashPotRngLab(
+        histDraws.map((d) => ({
+          drawNumber: d.drawNumber,
+          drawDate: d.drawDate,
+          numbers: d.numbers,
+          multiplier: d.bonus || 1
+        })),
+        { autoTune: true, slipCount: 7, testWindow: 40 }
+      );
+      if (cpRng.nextDrawSlips?.length) {
+        const z = cpRng.randomBenchmark.zScoreVsRandom;
+        engineSummaries.push({
+          engineKey: "rng-lab",
+          engineName: "RNG Lab (Calibrated 7)",
+          slips: cpRng.nextDrawSlips.map((s) => s.numbers),
+          primaryLabel: `7 Regularized Anti-Overlap Slips (Blind Z=${z >= 0 ? "+" : ""}${z})`
+        });
+      }
+    } else if (
+      (game === "lotto-plus" || game === "win-for-life") &&
+      histDraws.length >= 60
+    ) {
+      const mgRng = runMultiGameRngLab(game, histDraws, {
+        autoTune: true,
+        slipCount: 7,
+        testWindow: 60
+      });
+      if (mgRng.nextDrawSlips?.length) {
+        const z = mgRng.randomBenchmark.zScoreVsRandom;
+        const maxBonus = game === "win-for-life" ? 3 : 10;
+        engineSummaries.push({
+          engineKey: "rng-lab",
+          engineName: "RNG Lab (Calibrated 7)",
+          slips: mgRng.nextDrawSlips.map((s) => s.numbers),
+          bonusBalls: mgRng.nextDrawSlips.map((s) => {
+            const b = Number(s.bonusBall ?? 1);
+            return b >= 1 && b <= maxBonus ? b : 1;
+          }),
+          primaryLabel: `7 Regularized Anti-Overlap Slips (Blind Z=${z >= 0 ? "+" : ""}${z})`
+        });
+      }
+    } else if (
+      (game === "play-whe" || game === "pick4") &&
+      histDraws.length >= 120
+    ) {
+      const mgRng = runMultiGameRngLab(game, histDraws, {
+        autoTune: true,
+        slipCount: 7,
+        testWindow: 100
+      });
+      if (mgRng.nextDrawSlips?.length) {
+        const z = mgRng.randomBenchmark.zScoreVsRandom;
+        engineSummaries.push({
+          engineKey: "rng-lab",
+          engineName: "RNG Lab (Calibrated 7)",
+          slips: mgRng.nextDrawSlips.map((s) => s.numbers),
+          primaryLabel: `7 Regularized Walk-Forward ${game === "play-whe" ? "Marks" : "Boxes"} (Blind Z=${z >= 0 ? "+" : ""}${z})`
+        });
+      }
+    }
+  } catch (rngErr: any) {
+    console.warn(`[ConsensusEngine] RNG Lab engine warning for ${game}:`, rngErr?.message);
   }
 
   // 3. Tally Cross-Engine Number Agreement across ALL active engines
