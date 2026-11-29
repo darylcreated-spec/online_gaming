@@ -635,7 +635,7 @@ export default function PlayWheTab({
       <GameHeaderBanner
         game="play-whe"
         title="Play Whe"
-        subtitle="Pick 1 mark from 1 to 36. Draws 4 times daily (Morning, Midday, Afternoon, and Evening) from Monday to Saturday."
+        subtitle="Pick 1 mark from 1 to 36. Draws 4 times daily (Morning, Midday, Afternoon, and Evening) from Monday to Sunday."
         themeColor="amber"
         iconSrc="/images/play_whe_icon.png"
         totalDrawsCount={stats?.totalDraws || pagination.total}

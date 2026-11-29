@@ -180,7 +180,7 @@ export default function Pick4Tab() {
       <GameHeaderBanner
         game="pick4"
         title="Pick 4"
-        subtitle="Pick 4 digits from 0 to 9. Draws 4 times daily from Monday to Saturday starting at $1.00 per play. Play Exact Order or 24-Way Box."
+        subtitle="Pick 4 digits from 0 to 9. Draws 4 times daily from Monday to Sunday starting at $1.00 per play. Play Exact Order or 24-Way Box."
         themeColor="purple"
         iconSrc="/images/pick_four_icon.png"
         totalDrawsCount={stats?.totalDraws || totalDraws}

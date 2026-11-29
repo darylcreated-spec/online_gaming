@@ -63,10 +63,8 @@ export default function LiveDrawTicker({
       { name: "Evening", h: 19, m: 0, interval: 3.0 },
     ];
 
-    // Play Whe & Pick 4 draw Mon-Sat (skip Sunday === 0)
-    for (let dayOffset = 0; dayOffset <= 3; dayOffset++) {
-      const checkDay = (astDate.getUTCDay() + dayOffset) % 7;
-      if (checkDay === 0) continue;
+    // Play Whe & Pick 4 draw daily Mon-Sun (4 draws/day: 10:30 AM, 1:00 PM, 4:00 PM, 7:00 PM AST)
+    for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
       for (const slot of dailySlots) {
         const target = makeASTDate(dayOffset, slot.h, slot.m);
         if (target.getTime() > now.getTime()) {
