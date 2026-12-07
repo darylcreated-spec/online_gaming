@@ -9,6 +9,7 @@ import GameHeaderBanner from "@/components/GameHeaderBanner";
 import WinForLifeDiff28Panel from "@/components/WinForLifeDiff28Panel";
 import WinForLifeQuant100Panel from "@/components/WinForLifeQuant100Panel";
 import WinForLifeForensicPanel from "@/components/WinForLifeForensicPanel";
+import WinForLife6of6StrikePanel from "@/components/WinForLife6of6StrikePanel";
 import Lucky7EnginePanel from "@/components/Lucky7EnginePanel";
 import UniversalRngLabPanel from "@/components/UniversalRngLabPanel";
 import CrossEngineConsensusPanel from "@/components/CrossEngineConsensusPanel";
@@ -139,7 +140,7 @@ const validateTicket = (ticket: number[]) => {
 };
 
 export default function WinForLifeTab() {
-  const [subTab, setSubTab] = useState<"dashboard" | "consensus" | "lucky7" | "rng-lab" | "math-engine" | "diff-28" | "quant-100" | "forensic" | "history" | "builder" | "predictions" | "network" | "explain">("dashboard");
+  const [subTab, setSubTab] = useState<"dashboard" | "strike-6of6" | "consensus" | "lucky7" | "rng-lab" | "math-engine" | "diff-28" | "quant-100" | "forensic" | "history" | "builder" | "predictions" | "network" | "explain">("dashboard");
   const [stats, setStats] = useState<any>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   
@@ -503,6 +504,7 @@ export default function WinForLifeTab() {
       <div className="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800 w-full md:w-fit mb-6 overflow-x-auto flex-nowrap scrollbar-none gap-1">
         {[
           { id: "dashboard", label: "DASHBOARD & STATS", icon: BarChart2 },
+          { id: "strike-6of6", label: "6/6 STRIKE", icon: Crosshair },
           { id: "consensus", label: "CONSENSUS LOCK", icon: ShieldCheck },
           { id: "lucky7", label: "LUCKY 7", icon: GitMerge },
           { id: "rng-lab", label: "RNG LAB", icon: Sliders },
@@ -1170,6 +1172,10 @@ export default function WinForLifeTab() {
       )}
 
       {/* SUBTAB: MATHEMATICAL ENGINE */}
+      {subTab === "strike-6of6" && (
+        <WinForLife6of6StrikePanel />
+      )}
+
       {subTab === "consensus" && (
         <CrossEngineConsensusPanel game="win-for-life" />
       )}

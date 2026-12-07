@@ -644,12 +644,18 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isGenetic5 = row.engineName === "5/5 Genetic Echo (10)";
                   const isRrf6 = row.engineName === "5/5 RRF-6 Consensus (10)";
                   const isTriV3 = row.engineName === "5/5 Tri-Manifold v3 (20)";
+                  const isWflFusion = row.engineName === "6/6 Jackpot-Fusion (10)";
+                  const isWflSniper = row.engineName === "6/6 Direct Sniper (15)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isWflFusion
+                          ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isWflSniper
+                          ? "bg-amber-500/10 hover:bg-amber-500/15"
                           : isRrf6
                           ? "bg-cyan-500/10 hover:bg-cyan-500/15"
                           : isTriV3
@@ -668,6 +674,16 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isWflFusion && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase">
+                            6/6 Fusion
+                          </span>
+                        )}
+                        {isWflSniper && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
+                            376k Sniper
                           </span>
                         )}
                         {isRrf6 && (

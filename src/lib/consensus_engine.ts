@@ -25,6 +25,7 @@ import { executeLottoForensicEngine } from "@/lib/lotto_forensic_engine";
 import { computeLottoQuant100Engine } from "@/lib/lotto_quant100_engine";
 import { computeSum35DiffEngine } from "@/lib/lotto_diff35_engine";
 import { executeWinForLifeForensicEngine } from "@/lib/winforlife_forensic_engine";
+import { runWinForLife6of6StrikeEngine } from "@/lib/winforlife_6of6_strike_engine";
 import { computeWinForLifeQuant100Engine } from "@/lib/winforlife_quant100_engine";
 import { computeWinForLifeDiff28Engine } from "@/lib/winforlife_diff28_engine";
 import { executePlayWheForensicEngine } from "@/lib/playwhe_forensic_engine";
@@ -1363,6 +1364,47 @@ export async function computeCrossEngineConsensus(
           }),
           primaryLabel: `7 Regularized Anti-Overlap Slips (Blind Z=${z >= 0 ? "+" : ""}${z})`
         });
+      }
+
+      // 2.7 Direct 376,740-Space Win For Life 6/6 Strike Engines (Cash Ball excluded from eval; Most-Won CB attached)
+      if (game === "win-for-life") {
+        const wflStrikeInput = histDraws.map((d) => {
+          const cb = Number(d.bonus || 1);
+          return {
+            drawNumber: d.drawNumber,
+            drawDate: d.drawDate,
+            numbers: d.numbers,
+            cashBall: cb >= 1 && cb <= 3 ? cb : 1
+          };
+        });
+        const wflFusion = runWinForLife6of6StrikeEngine(wflStrikeInput, {
+          mode: "jackpot-fusion",
+          slipCount: 10,
+          includeAudit: false
+        });
+        if (wflFusion.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-wfl-fusion-10",
+            engineName: "6/6 Jackpot-Fusion (10)",
+            slips: wflFusion.slips.map((s) => s.numbers),
+            bonusBalls: wflFusion.slips.map((s) => s.cashBall),
+            primaryLabel: `10 Calibrated Fusion Slips (RRF + Direct 376k Sniper + Shield · Most-Won CB 0${wflFusion.mostWonCashBall})`
+          });
+        }
+        const wflSniper = runWinForLife6of6StrikeEngine(wflStrikeInput, {
+          mode: "direct-sniper",
+          slipCount: 15,
+          includeAudit: false
+        });
+        if (wflSniper.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-wfl-sniper-15",
+            engineName: "6/6 Direct Sniper (15)",
+            slips: wflSniper.slips.map((s) => s.numbers),
+            bonusBalls: wflSniper.slips.map((s) => s.cashBall),
+            primaryLabel: `15 Unconstrained Global Top-15/376,740 Slips (Most-Won CB 0${wflSniper.mostWonCashBall})`
+          });
+        }
       }
     } else if (
       (game === "play-whe" || game === "pick4") &&
