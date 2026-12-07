@@ -642,12 +642,18 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isRngLab = row.engineName === "RNG Lab (Calibrated 7)";
                   const isStrike5 = row.engineName === "5/5 Strike Engine (Focus 10)";
                   const isGenetic5 = row.engineName === "5/5 Genetic Echo (10)";
+                  const isRrf6 = row.engineName === "5/5 RRF-6 Consensus (10)";
+                  const isTriV3 = row.engineName === "5/5 Tri-Manifold v3 (20)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isRrf6
+                          ? "bg-cyan-500/10 hover:bg-cyan-500/15"
+                          : isTriV3
+                          ? "bg-indigo-500/10 hover:bg-indigo-500/15"
                           : isGenetic5
                           ? "bg-purple-500/10 hover:bg-purple-500/15"
                           : isStrike5
@@ -662,6 +668,16 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isRrf6 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-bold uppercase">
+                            V3 RRF-6
+                          </span>
+                        )}
+                        {isTriV3 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold uppercase">
+                            V3 Tri-20
                           </span>
                         )}
                         {isGenetic5 && (

@@ -1282,13 +1282,39 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // 2.6 Direct 15,504-Space Dual-Manifold & Genetic Echo 5/5 Strike Engines (Cash Pot Only)
+      // 2.6 Direct 15,504-Space V3 RRF-6, Tri-Manifold v3, Genetic Echo & Wave Focus 5/5 Strike Engines (Cash Pot Only)
       const cpStrikeInput = histDraws.map((d) => ({
         drawNumber: d.drawNumber,
         drawDate: d.drawDate,
         numbers: d.numbers,
         multiplier: d.bonus || 1
       }));
+      const cpRrf6 = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "rrf6",
+        slipCount: 10,
+        includeAudit: false
+      });
+      if (cpRrf6.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-rrf6-5of5",
+          engineName: "5/5 RRF-6 Consensus (10)",
+          slips: cpRrf6.slips.map((s) => s.numbers),
+          primaryLabel: "10 V3 6-Manifold Reciprocal Rank Fusion Slips (ov<=3)"
+        });
+      }
+      const cpTriV3 = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "tri-manifold",
+        slipCount: 20,
+        includeAudit: false
+      });
+      if (cpTriV3.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-trimanifold-v3",
+          engineName: "5/5 Tri-Manifold v3 (20)",
+          slips: cpTriV3.slips.map((s) => s.numbers),
+          primaryLabel: "20 V3 Tri-Manifold Slips (35% RRF-6 + 35% Focus + 30% Spread)"
+        });
+      }
       const cpGenetic = runCashPot5of5StrikeEngine(cpStrikeInput, {
         mode: "genetic",
         slipCount: 10,

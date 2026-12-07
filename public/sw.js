@@ -1,4 +1,4 @@
-const CACHE_NAME = 'winconcept-v31';
+const CACHE_NAME = 'winconcept-v32';
 
 self.addEventListener("install", () => {
   self.skipWaiting();

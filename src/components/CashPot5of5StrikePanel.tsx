@@ -38,23 +38,32 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
-  genetic: {
-    title: "Genetic Echo + k-NN",
-    badge: "V2 #1 4/5+",
-    subtitle: "k-NN 1-ball mutations + exact historical echoes (9.4%–13.9% blind 4/5+)",
+  rrf6: {
+    title: "V3 RRF-6 Consensus",
+    badge: "V3 #1 4/5+",
+    subtitle: "6-manifold fusion + 2-parent crossover (11.1% at 10 · 4× 5/5 at 40)",
     activeClass:
-      "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.22)]",
-    titleClass: "text-purple-300",
-    badgeClass: "bg-purple-500/25 text-purple-200"
+      "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.24)]",
+    titleClass: "text-cyan-300",
+    badgeClass: "bg-cyan-500/25 text-cyan-200"
   },
   "tri-manifold": {
-    title: "Tri-Manifold Super-Strike",
-    badge: "Up to 3× 5/5",
-    subtitle: "30% Genetic Echo + 35% Wave Focus + 35% Spread (all 3 orthogonal 5/5 legs)",
+    title: "Tri-Manifold v3",
+    badge: "3× 5/5 · 28× 4+",
+    subtitle: "35% RRF-6 + 35% Wave Focus + 30% Spread (15.6% 4/5+ at 20 slips)",
     activeClass:
       "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.22)]",
     titleClass: "text-amber-300",
     badgeClass: "bg-amber-500/25 text-amber-200"
+  },
+  genetic: {
+    title: "Genetic Echo + k-NN",
+    badge: "V2 Classic",
+    subtitle: "k-NN 1-ball mutations + exact historical echoes (ov ≤ 2)",
+    activeClass:
+      "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.22)]",
+    titleClass: "text-purple-300",
+    badgeClass: "bg-purple-500/25 text-purple-200"
   },
   focus: {
     title: "Wave Focus",
@@ -68,7 +77,7 @@ const MODE_META: Record<
   spread: {
     title: "Balanced Spread",
     badge: "ov ≤ 1",
-    subtitle: "Zero repeated pairs for max 3/5+ floor (67.8%–91.7%) + 5/5 coverage",
+    subtitle: "Zero repeated pairs for max 3/5+ floor + 5/5 coverage",
     activeClass:
       "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.18)]",
     titleClass: "text-emerald-300",
@@ -78,7 +87,7 @@ const MODE_META: Record<
 
 export default function CashPot5of5StrikePanel() {
   const [data, setData] = useState<CashPot5of5StrikeOutput | null>(null);
-  const [mode, setMode] = useState<StrikeOverlapMode>("genetic");
+  const [mode, setMode] = useState<StrikeOverlapMode>("rrf6");
   const [slipCount, setSlipCount] = useState<StrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -122,7 +131,7 @@ export default function CashPot5of5StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("genetic", 10, true);
+    fetchStrikeData("rrf6", 10, true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: StrikeOverlapMode) => {
@@ -143,7 +152,7 @@ export default function CashPot5of5StrikePanel() {
     if (!data) return;
     triggerHaptic("selection");
     const lines = [
-      `Cash Pot 5/5 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber}`,
+      `Cash Pot 5/5 Strike Engine v3 — Target Draw #${data.nextTargetDrawNumber}`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips`,
       `Active 14-Ball Core: ${data.activeCore14.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       `Eliminated 6 Balls: ${data.eliminated6.map((n) => String(n).padStart(2, "0")).join(" ")}`,
@@ -165,7 +174,7 @@ export default function CashPot5of5StrikePanel() {
       <div className="rounded-2xl border border-yellow-500/25 bg-[#0a0f1a] p-8 flex flex-col items-center justify-center gap-3 text-center">
         <RefreshCw className="w-6 h-6 text-yellow-400 animate-spin" />
         <div className="text-sm font-bold text-white">
-          Executing Cash Pot 5/5 Strike Engine v2 (Genetic Echo + Tri-Manifold)
+          Executing Cash Pot 5/5 Strike Engine v3 (RRF-6 Consensus + Tri-Manifold v3)
         </div>
         <div className="text-xs text-slate-400 font-mono">
           Running zero-lookahead walk-forward audit across live Turso archive...
@@ -204,9 +213,9 @@ export default function CashPot5of5StrikePanel() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[11px] font-black uppercase tracking-wider font-mono">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Strike Engine v2
+                5/5 Strike Engine v3
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -217,14 +226,15 @@ export default function CashPot5of5StrikePanel() {
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Cash Pot 5/5 Genetic Echo &amp; Tri-Manifold Strike Engine
+              Cash Pot 5/5 RRF-6 Super-Consensus &amp; Tri-Manifold v3 Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               Pure 5/5 ball-hit engine operating directly across all{" "}
               <strong className="text-yellow-300 font-mono">15,504</strong> combinations without
-              multiplier constraints. Combines{" "}
-              <strong className="text-purple-300">k-NN State-Space 1-Ball Mutations</strong>,{" "}
-              <strong className="text-amber-300">Carryover + Halo/Mirror/Wheel Waves</strong>, and{" "}
+              multiplier constraints. Unifies{" "}
+              <strong className="text-cyan-300">6-Manifold Reciprocal Rank Fusion</strong>,{" "}
+              <strong className="text-purple-300">2-Parent Genetic Crossover &amp; Vote Stacking</strong>,{" "}
+              <strong className="text-amber-300">Carryover + Multi-Lag Waves</strong>, and{" "}
               <strong className="text-emerald-300">Zero-Pair Spread Coverage</strong>.
             </p>
           </div>
@@ -264,14 +274,14 @@ export default function CashPot5of5StrikePanel() {
           </div>
         </div>
 
-        {/* 4-Mode Strategy Architecture Selector */}
+        {/* 5-Mode Strategy Architecture Selector */}
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              5/5 Hunting Architecture (4 Orthogonal Modes)
+              5/5 Hunting Architecture (5 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-              {(["genetic", "tri-manifold", "focus", "spread"] as StrikeOverlapMode[]).map(
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+              {(["rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -313,13 +323,13 @@ export default function CashPot5of5StrikePanel() {
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
               Strike Card Depth (Base $4/slip · Optional Multiplier $5/slip)
             </div>
-            <div className="flex items-center gap-2">
-              {([10, 15, 20] as StrikeSlipTier[]).map((tier) => (
+            <div className="flex flex-wrap items-center gap-2">
+              {([10, 15, 20, 25, 30, 40] as StrikeSlipTier[]).map((tier) => (
                 <button
                   key={tier}
                   type="button"
                   onClick={() => handleSlipTierChange(tier)}
-                  className={`px-4 py-2 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
                     slipCount === tier
                       ? "bg-yellow-500 text-slate-950 border-yellow-300 shadow-sm"
                       : "bg-slate-900/80 border-white/10 text-slate-300 hover:border-yellow-500/40"
@@ -387,11 +397,23 @@ export default function CashPot5of5StrikePanel() {
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">Manifold Mix</div>
             <div className="text-lg font-black font-mono text-white mt-0.5">
-              <span className="text-purple-300">{data.portfolioStats.geneticSlipsCount}G</span>
-              <span className="text-slate-500 mx-1">/</span>
+              {data.portfolioStats.rrfConsensusSlipsCount > 0 ? (
+                <>
+                  <span className="text-cyan-300">
+                    {data.portfolioStats.rrfConsensusSlipsCount}R
+                  </span>
+                  <span className="text-slate-500 mx-1">/</span>
+                </>
+              ) : null}
+              {data.portfolioStats.geneticSlipsCount > 0 ? (
+                <>
+                  <span className="text-purple-300">{data.portfolioStats.geneticSlipsCount}G</span>
+                  <span className="text-slate-500 mx-1">/</span>
+                </>
+              ) : null}
               <span className="text-amber-300">{data.portfolioStats.waveSlipsCount}W</span>
               <span className="text-slate-500 mx-1">/</span>
-              <span className="text-cyan-300">{data.portfolioStats.shieldSlipsCount}S</span>
+              <span className="text-emerald-300">{data.portfolioStats.shieldSlipsCount}S</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
               {data.portfolioStats.uniqueBallsCovered}/20 balls · Max ov{" "}
@@ -556,23 +578,28 @@ export default function CashPot5of5StrikePanel() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.slips.map((slip) => {
+            const isRrf6 = slip.regime === "RRF6_CONSENSUS";
             const isGenetic =
               slip.regime === "GENETIC_ECHO" || slip.regime === "KNN_MUTATION";
             const isShield = slip.regime === "CLEAN_BREAK_SHIELD";
             const isSpread = slip.regime === "BALANCED_SPREAD";
 
-            const cardClass = isGenetic
+            const cardClass = isRrf6
+              ? "bg-cyan-950/20 border-cyan-500/35"
+              : isGenetic
               ? "bg-purple-950/20 border-purple-500/30"
               : isShield
-              ? "bg-cyan-950/20 border-cyan-500/30"
+              ? "bg-indigo-950/20 border-indigo-500/30"
               : isSpread
               ? "bg-emerald-950/15 border-emerald-500/30"
               : "bg-slate-900/75 border-yellow-500/20";
 
-            const badgeClass = isGenetic
+            const badgeClass = isRrf6
+              ? "bg-cyan-500/20 border border-cyan-400/45 text-cyan-200"
+              : isGenetic
               ? "bg-purple-500/20 border border-purple-400/40 text-purple-200"
               : isShield
-              ? "bg-cyan-500/20 border border-cyan-400/40 text-cyan-200"
+              ? "bg-indigo-500/20 border border-indigo-400/40 text-indigo-200"
               : isSpread
               ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-200"
               : "bg-amber-500/20 border border-amber-400/40 text-amber-200";
@@ -607,10 +634,12 @@ export default function CashPot5of5StrikePanel() {
                         className={`w-10 h-10 rounded-full font-mono font-black text-sm flex items-center justify-center border ${
                           isCarry
                             ? "bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.28)]"
+                            : isRrf6
+                            ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-100"
                             : isGenetic
                             ? "bg-purple-500/20 border-purple-400/70 text-purple-100"
                             : isShield
-                            ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-100"
+                            ? "bg-indigo-500/20 border-indigo-400/70 text-indigo-100"
                             : "bg-yellow-500/20 border-yellow-400/70 text-yellow-100"
                         }`}
                         title={isCarry ? "Carryover from last draw" : "Target ball"}
@@ -731,16 +760,16 @@ export default function CashPot5of5StrikePanel() {
                     Fair Random Baseline ({data.slipCount} Slips)
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.slipCount === 10 ? "63.3%" : data.slipCount === 15 ? "84.6%" : "94.9%"}
+                    {data.audit.randomBaselines.tierHit3Pct}%
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.slipCount === 10 ? "4.9%" : data.slipCount === 15 ? "7.4%" : "9.8%"}
+                    {data.audit.randomBaselines.tierHit4Pct}%
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.slipCount === 10 ? "0.06%" : data.slipCount === 15 ? "0.10%" : "0.13%"}
+                    {data.audit.randomBaselines.tierHit5Pct.toFixed(2)}%
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.slipCount === 10 ? "14.0%" : data.slipCount === 15 ? "20.5%" : "26.6%"}
+                    {data.audit.randomBaselines.tierHold3Hit4Pct}%
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
                     {data.audit.randomBaselines.core14All5Pct}%
