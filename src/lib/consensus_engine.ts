@@ -42,6 +42,7 @@ import {
 } from "@/lib/winning_formula_engine";
 import { runFastCashEngine } from "@/lib/fastcash_engine";
 import { runCashPotRngLab } from "@/lib/cashpot_rng_lab";
+import { runCashPot5of5StrikeEngine } from "@/lib/cashpot_5of5_strike_engine";
 import { runMultiGameRngLab } from "@/lib/multi_game_rng_lab";
 import { CHINAPOO_CHART } from "@/lib/playwhe";
 
@@ -1278,6 +1279,25 @@ export async function computeCrossEngineConsensus(
           engineName: "RNG Lab (Calibrated 7)",
           slips: cpRng.nextDrawSlips.map((s) => s.numbers),
           primaryLabel: `7 Regularized Anti-Overlap Slips (Blind Z=${z >= 0 ? "+" : ""}${z})`
+        });
+      }
+
+      // 2.6 Direct 15,504-Space Dual-Manifold 5/5 Strike Engine (Cash Pot Only)
+      const cpStrike = runCashPot5of5StrikeEngine(
+        histDraws.map((d) => ({
+          drawNumber: d.drawNumber,
+          drawDate: d.drawDate,
+          numbers: d.numbers,
+          multiplier: d.bonus || 1
+        })),
+        { mode: "focus", slipCount: 10, includeAudit: false }
+      );
+      if (cpStrike.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-5of5",
+          engineName: "5/5 Strike Engine (Focus 10)",
+          slips: cpStrike.slips.map((s) => s.numbers),
+          primaryLabel: `10 Dual-Manifold 5/5 Slips (8 Wave Core + 2 Clean-Break Shield)`
         });
       }
     } else if (

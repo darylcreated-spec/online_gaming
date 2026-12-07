@@ -42,6 +42,7 @@ import CashPotForensicPanel from "@/components/CashPotForensicPanel";
 import Lucky7EnginePanel from "@/components/Lucky7EnginePanel";
 import CrossEngineConsensusPanel from "@/components/CrossEngineConsensusPanel";
 import CashPotRngLabPanel from "@/components/CashPotRngLabPanel";
+import CashPot5of5StrikePanel from "@/components/CashPot5of5StrikePanel";
 import BetSlipExportModal from "@/components/BetSlipExportModal";
 import { generateWheel } from "@/lib/wheeling";
 import { triggerHaptic } from "@/lib/haptics";
@@ -59,7 +60,7 @@ interface CashPotDraw {
 }
 
 export default function CashPotTab() {
-  const [activeSubTab, setActiveSubTab] = useState<"dashboard" | "consensus" | "lucky7" | "rng-lab" | "math" | "diff" | "audit" | "forensic" | "wheeling" | "archive" | "explain">("dashboard");
+  const [activeSubTab, setActiveSubTab] = useState<"dashboard" | "strike-5of5" | "consensus" | "lucky7" | "rng-lab" | "math" | "diff" | "audit" | "forensic" | "wheeling" | "archive" | "explain">("dashboard");
   const [draws, setDraws] = useState<CashPotDraw[]>([]);
   const [latestDraw, setLatestDraw] = useState<CashPotDraw | null>(null);
   const [loading, setLoading] = useState(true);
@@ -219,6 +220,7 @@ export default function CashPotTab() {
       <div className="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800 w-full md:w-fit mb-6 overflow-x-auto flex-nowrap scrollbar-none gap-1">
         {[
           { id: "dashboard", label: "DASHBOARD & STATS", icon: BarChart2 },
+          { id: "strike-5of5", label: "5/5 STRIKE", icon: Crosshair },
           { id: "consensus", label: "CONSENSUS LOCK", icon: ShieldCheck },
           { id: "lucky7", label: "LUCKY 7", icon: GitMerge },
           { id: "rng-lab", label: "RNG LAB", icon: Sliders },
@@ -500,6 +502,11 @@ export default function CashPotTab() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Subtab Content: Direct 15,504-Space Dual-Manifold 5/5 Strike Engine */}
+      {activeSubTab === "strike-5of5" && (
+        <CashPot5of5StrikePanel />
       )}
 
       {/* Subtab Content: Consensus Lock */}

@@ -640,12 +640,15 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isPos = row.netProfitTT >= 0;
                   const isPortfolio = row.engineName === "Consensus Zero-Overlap 5";
                   const isRngLab = row.engineName === "RNG Lab (Calibrated 7)";
+                  const isStrike5 = row.engineName === "5/5 Strike Engine (Focus 10)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isStrike5
+                          ? "bg-amber-500/10 hover:bg-amber-500/15"
                           : isRngLab
                           ? "bg-sky-500/10 hover:bg-sky-500/15"
                           : "hover:bg-slate-900/50"
@@ -656,6 +659,11 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isStrike5 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold uppercase">
+                            5/5 Strike
                           </span>
                         )}
                         {isRngLab && (
