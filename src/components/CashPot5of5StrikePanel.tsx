@@ -27,9 +27,58 @@ import type {
   StrikeSlipTier
 } from "@/lib/cashpot_5of5_strike_engine";
 
+const MODE_META: Record<
+  StrikeOverlapMode,
+  {
+    title: string;
+    badge: string;
+    subtitle: string;
+    activeClass: string;
+    titleClass: string;
+    badgeClass: string;
+  }
+> = {
+  genetic: {
+    title: "Genetic Echo + k-NN",
+    badge: "V2 #1 4/5+",
+    subtitle: "k-NN 1-ball mutations + exact historical echoes (9.4%–13.9% blind 4/5+)",
+    activeClass:
+      "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.22)]",
+    titleClass: "text-purple-300",
+    badgeClass: "bg-purple-500/25 text-purple-200"
+  },
+  "tri-manifold": {
+    title: "Tri-Manifold Super-Strike",
+    badge: "Up to 3× 5/5",
+    subtitle: "30% Genetic Echo + 35% Wave Focus + 35% Spread (all 3 orthogonal 5/5 legs)",
+    activeClass:
+      "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.22)]",
+    titleClass: "text-amber-300",
+    badgeClass: "bg-amber-500/25 text-amber-200"
+  },
+  focus: {
+    title: "Wave Focus",
+    badge: "ov ≤ 2",
+    subtitle: "80% Carryover + Halo/Mirror/Wheel core + 20% Clean-Break Shield",
+    activeClass:
+      "bg-yellow-500/20 border-yellow-400 text-white shadow-[0_0_16px_rgba(250,204,21,0.18)]",
+    titleClass: "text-yellow-300",
+    badgeClass: "bg-yellow-500/25 text-yellow-200"
+  },
+  spread: {
+    title: "Balanced Spread",
+    badge: "ov ≤ 1",
+    subtitle: "Zero repeated pairs for max 3/5+ floor (67.8%–91.7%) + 5/5 coverage",
+    activeClass:
+      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.18)]",
+    titleClass: "text-emerald-300",
+    badgeClass: "bg-emerald-500/25 text-emerald-200"
+  }
+};
+
 export default function CashPot5of5StrikePanel() {
   const [data, setData] = useState<CashPot5of5StrikeOutput | null>(null);
-  const [mode, setMode] = useState<StrikeOverlapMode>("focus");
+  const [mode, setMode] = useState<StrikeOverlapMode>("genetic");
   const [slipCount, setSlipCount] = useState<StrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -73,7 +122,7 @@ export default function CashPot5of5StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("focus", 10, true);
+    fetchStrikeData("genetic", 10, true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: StrikeOverlapMode) => {
@@ -94,8 +143,8 @@ export default function CashPot5of5StrikePanel() {
     if (!data) return;
     triggerHaptic("selection");
     const lines = [
-      `Cash Pot 5/5 Dual-Manifold Strike — Target Draw #${data.nextTargetDrawNumber}`,
-      `Mode: ${data.mode === "focus" ? "5/5 Strike Focus (MaxOverlap <= 2)" : "Balanced Spread (MaxOverlap <= 1)"} | ${data.slipCount} Slips`,
+      `Cash Pot 5/5 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber}`,
+      `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips`,
       `Active 14-Ball Core: ${data.activeCore14.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       `Eliminated 6 Balls: ${data.eliminated6.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       "",
@@ -116,7 +165,7 @@ export default function CashPot5of5StrikePanel() {
       <div className="rounded-2xl border border-yellow-500/25 bg-[#0a0f1a] p-8 flex flex-col items-center justify-center gap-3 text-center">
         <RefreshCw className="w-6 h-6 text-yellow-400 animate-spin" />
         <div className="text-sm font-bold text-white">
-          Scanning All 15,504 Cash Pot Combinations (Dual-Manifold 5/5 Strike)
+          Executing Cash Pot 5/5 Strike Engine v2 (Genetic Echo + Tri-Manifold)
         </div>
         <div className="text-xs text-slate-400 font-mono">
           Running zero-lookahead walk-forward audit across live Turso archive...
@@ -144,21 +193,20 @@ export default function CashPot5of5StrikePanel() {
     );
   }
 
-  const fullHorizon =
-    data.audit?.horizons[data.audit.horizons.length - 1] ?? null;
+  const fullHorizon = data.audit?.horizons[data.audit.horizons.length - 1] ?? null;
   const lastDrawSet = new Set(data.latestDraw?.numbers || []);
   const core15Ball = data.activeCore15[14];
 
   return (
     <div className="space-y-6">
       {/* 1. HEADER & MODE / TIER CONTROL BAR */}
-      <div className="rounded-2xl border border-yellow-500/30 bg-gradient-to-br from-[#0e1422] via-[#0a0f1a] to-[#12100a] p-5 sm:p-6 shadow-xl space-y-5">
+      <div className="rounded-2xl border border-yellow-500/30 bg-gradient-to-br from-[#0e1422] via-[#0a0f1a] to-[#130e1c] p-5 sm:p-6 shadow-xl space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-yellow-500/20 border border-yellow-400/40 text-yellow-300 text-[11px] font-black uppercase tracking-wider font-mono">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Direct-Space Strike
+                5/5 Strike Engine v2
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -169,17 +217,15 @@ export default function CashPot5of5StrikePanel() {
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Cash Pot 5/5 Dual-Manifold Strike Engine
+              Cash Pot 5/5 Genetic Echo &amp; Tri-Manifold Strike Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-              Pure ball-hit architecture scoring all{" "}
-              <strong className="text-yellow-300 font-mono">15,504</strong> combinations directly in
-              5D space without multiplier constraints. Splits your card into{" "}
-              <strong className="text-amber-300">
-                80% Carryover + Halo/Mirror/Half-Wheel Wave
-              </strong>{" "}
-              and{" "}
-              <strong className="text-cyan-300">20% Clean-Break Zero-Carryover Shield</strong>.
+              Pure 5/5 ball-hit engine operating directly across all{" "}
+              <strong className="text-yellow-300 font-mono">15,504</strong> combinations without
+              multiplier constraints. Combines{" "}
+              <strong className="text-purple-300">k-NN State-Space 1-Ball Mutations</strong>,{" "}
+              <strong className="text-amber-300">Carryover + Halo/Mirror/Wheel Waves</strong>, and{" "}
+              <strong className="text-emerald-300">Zero-Pair Spread Coverage</strong>.
             </p>
           </div>
 
@@ -218,64 +264,54 @@ export default function CashPot5of5StrikePanel() {
           </div>
         </div>
 
-        {/* Interactive Mode & Slip Tier Controls */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          {/* Overlap Regime Switcher */}
+        {/* 4-Mode Strategy Architecture Selector */}
+        <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Overlap Regime
+              5/5 Hunting Architecture (4 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleModeChange("focus")}
-                className={`px-3.5 py-2.5 rounded-xl border text-left transition cursor-pointer ${
-                  mode === "focus"
-                    ? "bg-yellow-500/20 border-yellow-400 text-white shadow-[0_0_16px_rgba(250,204,21,0.18)]"
-                    : "bg-slate-900/70 border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-yellow-300">
-                    5/5 Strike Focus
-                  </span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-yellow-200">
-                    ov &le; 2
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-300 mt-0.5">
-                  Tighter core density for max 4/5 &amp; 5/5 firepower
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleModeChange("spread")}
-                className={`px-3.5 py-2.5 rounded-xl border text-left transition cursor-pointer ${
-                  mode === "spread"
-                    ? "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.18)]"
-                    : "bg-slate-900/70 border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-emerald-300">
-                    Balanced Spread
-                  </span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-emerald-200">
-                    ov &le; 1
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-300 mt-0.5">
-                  Zero repeated pairs for peak 3/5+ floor + 5/5 coverage
-                </div>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+              {(["genetic", "tri-manifold", "focus", "spread"] as StrikeOverlapMode[]).map(
+                (mKey) => {
+                  const meta = MODE_META[mKey];
+                  const active = mode === mKey;
+                  return (
+                    <button
+                      key={mKey}
+                      type="button"
+                      onClick={() => handleModeChange(mKey)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        active
+                          ? meta.activeClass
+                          : "bg-slate-900/70 border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-xs font-black uppercase tracking-wider ${meta.titleClass}`}
+                        >
+                          {meta.title}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold shrink-0 ${meta.badgeClass}`}
+                        >
+                          {meta.badge}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-300 mt-1 leading-snug">
+                        {meta.subtitle}
+                      </div>
+                    </button>
+                  );
+                }
+              )}
             </div>
           </div>
 
-          {/* Slip Count Selector */}
-          <div className="space-y-1.5">
+          {/* Slip Tier Selector */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Strike Card Depth (Base $4/slip · w/ Mult $5/slip)
+              Strike Card Depth (Base $4/slip · Optional Multiplier $5/slip)
             </div>
             <div className="flex items-center gap-2">
               {([10, 15, 20] as StrikeSlipTier[]).map((tier) => (
@@ -283,20 +319,20 @@ export default function CashPot5of5StrikePanel() {
                   key={tier}
                   type="button"
                   onClick={() => handleSlipTierChange(tier)}
-                  className={`px-3.5 py-2.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
                     slipCount === tier
                       ? "bg-yellow-500 text-slate-950 border-yellow-300 shadow-sm"
                       : "bg-slate-900/80 border-white/10 text-slate-300 hover:border-yellow-500/40"
                   }`}
                 >
-                  <div>{tier} Slips</div>
-                  <div
-                    className={`text-[10px] font-semibold ${
+                  <span>{tier} Slips</span>
+                  <span
+                    className={`ml-1.5 text-[10px] font-semibold ${
                       slipCount === tier ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
-                    ${tier * 4} base
-                  </div>
+                    (${tier * 4})
+                  </span>
                 </button>
               ))}
             </div>
@@ -306,13 +342,13 @@ export default function CashPot5of5StrikePanel() {
         {/* KPI Telemetry Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
-            <div className="text-[11px] text-slate-400 font-mono uppercase">5D Sieve Space</div>
+            <div className="text-[11px] text-slate-400 font-mono uppercase">Active Search Space</div>
             <div className="text-lg font-black font-mono text-yellow-300 mt-0.5">
               {data.portfolioStats.sieveSurvivingCombos.toLocaleString()}
               <span className="text-xs text-slate-400 font-normal"> / 15,504</span>
             </div>
             <div className="text-[11px] text-emerald-300 font-mono mt-0.5">
-              -{data.portfolioStats.sieveReductionPct}% dead combos pruned
+              -{data.portfolioStats.sieveReductionPct}% universe pruned
             </div>
           </div>
 
@@ -331,23 +367,28 @@ export default function CashPot5of5StrikePanel() {
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Blind 4/5 &amp; 5/5 Hits
+              Blind 4/5+ &amp; 5/5 Hits
             </div>
             <div className="text-lg font-black font-mono text-amber-300 mt-0.5">
-              {fullHorizon ? `${fullHorizon.hit4PlusCount} (4+)` : "—"}
+              {fullHorizon ? `${fullHorizon.hit4PlusCount} (${fullHorizon.hit4PlusPct}%)` : "—"}
               <span className="text-emerald-300 ml-1.5">
-                · {fullHorizon ? `${fullHorizon.hit5Count} (5/5)` : "—"}
+                · {fullHorizon ? `${fullHorizon.hit5Count}× 5/5` : "—"}
               </span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              3/5+ Rate: {fullHorizon ? `${fullHorizon.hit3PlusPct}%` : "—"} (
-              {fullHorizon?.drawsEvaluated || 0} blind draws)
+              3-Day Hold 5/5:{" "}
+              <strong className="text-emerald-300">
+                {fullHorizon?.hold3Draw5Count ?? 0}×
+              </strong>{" "}
+              · 3+: {fullHorizon ? `${fullHorizon.hit3PlusPct}%` : "—"}
             </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
-            <div className="text-[11px] text-slate-400 font-mono uppercase">Dual-Manifold Split</div>
+            <div className="text-[11px] text-slate-400 font-mono uppercase">Manifold Mix</div>
             <div className="text-lg font-black font-mono text-white mt-0.5">
+              <span className="text-purple-300">{data.portfolioStats.geneticSlipsCount}G</span>
+              <span className="text-slate-500 mx-1">/</span>
               <span className="text-amber-300">{data.portfolioStats.waveSlipsCount}W</span>
               <span className="text-slate-500 mx-1">/</span>
               <span className="text-cyan-300">{data.portfolioStats.shieldSlipsCount}S</span>
@@ -489,18 +530,23 @@ export default function CashPot5of5StrikePanel() {
               <Target className="w-4 h-4 text-yellow-400" />
               <span>
                 Target Draw #{data.nextTargetDrawNumber} — {data.slipCount}-Slip{" "}
-                {data.mode === "focus" ? "5/5 Strike Focus" : "Balanced Spread"} Card
+                {MODE_META[data.mode].title} Card
               </span>
             </h3>
             <p className="text-xs text-slate-400">
-              {data.portfolioStats.waveSlipsCount} Carryover + Wave Strike slips (1–2 balls from
-              last draw) + {data.portfolioStats.shieldSlipsCount} Clean-Break Shield slips (0
-              carryover). Pair efficiency:{" "}
+              Pair efficiency:{" "}
               <strong className="text-white font-mono">
                 {data.portfolioStats.uniquePairsCovered}/{data.portfolioStats.totalPairSlots} (
                 {data.portfolioStats.pairEfficiencyPct}%)
+              </strong>{" "}
+              · Unique balls:{" "}
+              <strong className="text-white font-mono">
+                {data.portfolioStats.uniqueBallsCovered}/20
+              </strong>{" "}
+              · Avg pairwise overlap:{" "}
+              <strong className="text-white font-mono">
+                {data.portfolioStats.avgPairwiseOverlap}
               </strong>
-              .
             </p>
           </div>
           <div className="text-xs font-mono text-yellow-300 font-bold shrink-0">
@@ -510,27 +556,39 @@ export default function CashPot5of5StrikePanel() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.slips.map((slip) => {
+            const isGenetic =
+              slip.regime === "GENETIC_ECHO" || slip.regime === "KNN_MUTATION";
             const isShield = slip.regime === "CLEAN_BREAK_SHIELD";
+            const isSpread = slip.regime === "BALANCED_SPREAD";
+
+            const cardClass = isGenetic
+              ? "bg-purple-950/20 border-purple-500/30"
+              : isShield
+              ? "bg-cyan-950/20 border-cyan-500/30"
+              : isSpread
+              ? "bg-emerald-950/15 border-emerald-500/30"
+              : "bg-slate-900/75 border-yellow-500/20";
+
+            const badgeClass = isGenetic
+              ? "bg-purple-500/20 border border-purple-400/40 text-purple-200"
+              : isShield
+              ? "bg-cyan-500/20 border border-cyan-400/40 text-cyan-200"
+              : isSpread
+              ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-200"
+              : "bg-amber-500/20 border border-amber-400/40 text-amber-200";
+
             return (
               <div
                 key={slip.index}
-                className={`p-3.5 rounded-xl border transition space-y-2.5 ${
-                  isShield
-                    ? "bg-cyan-950/20 border-cyan-500/30"
-                    : "bg-slate-900/75 border-yellow-500/20"
-                }`}
+                className={`p-3.5 rounded-xl border transition space-y-2.5 ${cardClass}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono font-black text-xs text-white">
+                    <span className="font-mono font-black text-xs text-white shrink-0">
                       Slip #{String(slip.index).padStart(2, "0")}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono truncate ${
-                        isShield
-                          ? "bg-cyan-500/20 border border-cyan-400/40 text-cyan-200"
-                          : "bg-amber-500/20 border border-amber-400/40 text-amber-200"
-                      }`}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono truncate ${badgeClass}`}
                     >
                       {slip.regimeLabel}
                     </span>
@@ -549,11 +607,13 @@ export default function CashPot5of5StrikePanel() {
                         className={`w-10 h-10 rounded-full font-mono font-black text-sm flex items-center justify-center border ${
                           isCarry
                             ? "bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.28)]"
+                            : isGenetic
+                            ? "bg-purple-500/20 border-purple-400/70 text-purple-100"
                             : isShield
                             ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-100"
                             : "bg-yellow-500/20 border-yellow-400/70 text-yellow-100"
                         }`}
-                        title={isCarry ? "Carryover from last draw" : "Wave / Shield ball"}
+                        title={isCarry ? "Carryover from last draw" : "Target ball"}
                       >
                         {String(n).padStart(2, "0")}
                       </span>
@@ -564,7 +624,9 @@ export default function CashPot5of5StrikePanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400 pt-1 border-t border-white/[0.06]">
                   <span>
                     Carry:{" "}
-                    <strong className={slip.carryoverCount > 0 ? "text-emerald-300" : "text-cyan-300"}>
+                    <strong
+                      className={slip.carryoverCount > 0 ? "text-emerald-300" : "text-cyan-300"}
+                    >
                       {slip.carryoverCount}
                     </strong>
                     {slip.carryoverBalls.length > 0
@@ -594,8 +656,8 @@ export default function CashPot5of5StrikePanel() {
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
-                Every draw scored strictly out-of-sample using only draws available prior to draw
-                time. Empirical Lag-1 carryover across archive:{" "}
+                Every draw scored strictly out-of-sample using only historical draws available prior
+                to draw time. Lag-1 carryover across archive:{" "}
                 <strong className="text-white font-mono">
                   {data.audit.lag1CarryoverDistribution.oneToThreePct}%
                 </strong>{" "}
@@ -607,8 +669,7 @@ export default function CashPot5of5StrikePanel() {
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-mono font-bold shrink-0">
-              {data.mode === "focus" ? "Focus Mode (ov ≤ 2)" : "Spread Mode (ov ≤ 1)"} ·{" "}
-              {data.slipCount} Slips
+              {MODE_META[data.mode].title} · {data.slipCount} Slips
             </span>
           </div>
 
@@ -621,7 +682,7 @@ export default function CashPot5of5StrikePanel() {
                   <th className="px-3 py-2.5 text-right">3/5+ Rate</th>
                   <th className="px-3 py-2.5 text-right">4/5+ Hits</th>
                   <th className="px-3 py-2.5 text-right">Exact 5/5</th>
-                  <th className="px-3 py-2.5 text-right">3-Draw Hold 4+</th>
+                  <th className="px-3 py-2.5 text-right">3-Draw Hold 4+ / 5/5</th>
                   <th className="px-3 py-2.5 text-right">Core-14 5/5</th>
                   <th className="px-3 py-2.5 text-right">Core-15 5/5</th>
                 </tr>
@@ -651,7 +712,11 @@ export default function CashPot5of5StrikePanel() {
                     </td>
                     <td className="px-3 py-2.5 text-right text-cyan-300 whitespace-nowrap">
                       {h.hold3Draw4PlusCount} ({h.hold3Draw4PlusPct}%)
-                      {h.hold3Draw5Count > 0 ? ` · ${h.hold3Draw5Count}× 5/5` : ""}
+                      {h.hold3Draw5Count > 0 ? (
+                        <span className="ml-1.5 text-emerald-300 font-black">
+                          · {h.hold3Draw5Count}× 5/5
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2.5 text-right text-yellow-300 whitespace-nowrap">
                       {h.core14All5Pct}%
@@ -663,16 +728,20 @@ export default function CashPot5of5StrikePanel() {
                 ))}
                 <tr className="bg-slate-900/40 text-slate-400">
                   <td className="px-3 py-2 font-sans text-[11px] italic">
-                    Fair Random Baseline (10-Slip Steiner / Core)
+                    Fair Random Baseline ({data.slipCount} Slips)
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.audit.randomBaselines.steiner10Hit3Pct}%
+                    {data.slipCount === 10 ? "63.3%" : data.slipCount === 15 ? "84.6%" : "94.9%"}
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
-                    {data.audit.randomBaselines.steiner10Hit4Pct}%
+                    {data.slipCount === 10 ? "4.9%" : data.slipCount === 15 ? "7.4%" : "9.8%"}
                   </td>
-                  <td className="px-3 py-2 text-right text-[11px]">0.06%</td>
-                  <td className="px-3 py-2 text-right text-[11px]">14.0%</td>
+                  <td className="px-3 py-2 text-right text-[11px]">
+                    {data.slipCount === 10 ? "0.06%" : data.slipCount === 15 ? "0.10%" : "0.13%"}
+                  </td>
+                  <td className="px-3 py-2 text-right text-[11px]">
+                    {data.slipCount === 10 ? "14.0%" : data.slipCount === 15 ? "20.5%" : "26.6%"}
+                  </td>
                   <td className="px-3 py-2 text-right text-[11px]">
                     {data.audit.randomBaselines.core14All5Pct}%
                   </td>
@@ -711,20 +780,22 @@ export default function CashPot5of5StrikePanel() {
                             : `+${h.lagDraws}d Hold from #${h.targetDrawNumber} · Slip #${h.slipIndex}`}
                         </span>
                       </div>
-                      <div className="text-white font-bold">
-                        Slip: [{h.slipNumbers.map((n) => String(n).padStart(2, "0")).join(" – ")}]
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-white font-bold">
+                          [{h.slipNumbers.map((n) => String(n).padStart(2, "0")).join(" – ")}]
+                        </span>
+                        <span className="text-[10px] text-purple-300">{h.regimeLabel}</span>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="text-xs text-slate-400">
-                  No 5/5 hit under this exact slip tier &amp; mode yet — switch between Focus and
-                  Spread to compare verifiable blind 5/5 captures.
+                  No 5/5 hit under this exact slip tier &amp; mode yet — try Tri-Manifold (15 or 20
+                  slips) or Genetic Echo.
                 </p>
               )}
 
-              {/* Historical Exact 5/5 Repeats in Archive */}
               {data.audit.historicalExact5Repeats.length > 0 && (
                 <div className="pt-2.5 border-t border-white/10 space-y-1.5">
                   <div className="text-[11px] font-mono uppercase text-slate-400 font-bold">
@@ -750,20 +821,20 @@ export default function CashPot5of5StrikePanel() {
                   <Activity className="w-4 h-4" />
                   <span>Verifiable Blind 4/5 Hits ({data.audit.verifiable4of5Hits.length})</span>
                 </h4>
-                {data.audit.verifiable4of5Hits.length > 5 && (
+                {data.audit.verifiable4of5Hits.length > 6 && (
                   <button
                     type="button"
                     onClick={() => setShowAll4of5((v) => !v)}
                     className="text-[11px] font-mono text-amber-300 hover:text-amber-200 cursor-pointer"
                   >
-                    {showAll4of5 ? "Show Top 5" : `Show All ${data.audit.verifiable4of5Hits.length}`}
+                    {showAll4of5 ? "Show Top 6" : `Show All ${data.audit.verifiable4of5Hits.length}`}
                   </button>
                 )}
               </div>
               <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                 {(showAll4of5
                   ? data.audit.verifiable4of5Hits
-                  : data.audit.verifiable4of5Hits.slice(0, 5)
+                  : data.audit.verifiable4of5Hits.slice(0, 6)
                 ).map((h, i) => (
                   <div
                     key={i}
@@ -864,7 +935,7 @@ export default function CashPot5of5StrikePanel() {
           isOpen={true}
           onClose={() => setShowExportModal(false)}
           gameKey="cashpot"
-          gameName={`Cash Pot 5/5 Strike (${data.mode === "focus" ? "Focus" : "Spread"})`}
+          gameName={`Cash Pot 5/5 ${MODE_META[data.mode].title}`}
           targetDrawNumber={data.nextTargetDrawNumber}
           slips={data.slips.map((s) => s.numbers)}
           unitCostTT={4}

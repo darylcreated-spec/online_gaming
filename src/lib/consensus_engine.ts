@@ -1282,16 +1282,31 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // 2.6 Direct 15,504-Space Dual-Manifold 5/5 Strike Engine (Cash Pot Only)
-      const cpStrike = runCashPot5of5StrikeEngine(
-        histDraws.map((d) => ({
-          drawNumber: d.drawNumber,
-          drawDate: d.drawDate,
-          numbers: d.numbers,
-          multiplier: d.bonus || 1
-        })),
-        { mode: "focus", slipCount: 10, includeAudit: false }
-      );
+      // 2.6 Direct 15,504-Space Dual-Manifold & Genetic Echo 5/5 Strike Engines (Cash Pot Only)
+      const cpStrikeInput = histDraws.map((d) => ({
+        drawNumber: d.drawNumber,
+        drawDate: d.drawDate,
+        numbers: d.numbers,
+        multiplier: d.bonus || 1
+      }));
+      const cpGenetic = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "genetic",
+        slipCount: 10,
+        includeAudit: false
+      });
+      if (cpGenetic.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-genetic-5of5",
+          engineName: "5/5 Genetic Echo (10)",
+          slips: cpGenetic.slips.map((s) => s.numbers),
+          primaryLabel: "10 k-NN State-Space 1-Ball Mutation & Historical Echo Slips"
+        });
+      }
+      const cpStrike = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "focus",
+        slipCount: 10,
+        includeAudit: false
+      });
       if (cpStrike.slips.length > 0) {
         engineSummaries.push({
           engineKey: "strike-5of5",

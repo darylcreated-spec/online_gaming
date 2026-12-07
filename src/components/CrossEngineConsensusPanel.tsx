@@ -641,12 +641,15 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isPortfolio = row.engineName === "Consensus Zero-Overlap 5";
                   const isRngLab = row.engineName === "RNG Lab (Calibrated 7)";
                   const isStrike5 = row.engineName === "5/5 Strike Engine (Focus 10)";
+                  const isGenetic5 = row.engineName === "5/5 Genetic Echo (10)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isGenetic5
+                          ? "bg-purple-500/10 hover:bg-purple-500/15"
                           : isStrike5
                           ? "bg-amber-500/10 hover:bg-amber-500/15"
                           : isRngLab
@@ -659,6 +662,11 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isGenetic5 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-300 text-[10px] font-bold uppercase">
+                            Genetic 5/5
                           </span>
                         )}
                         {isStrike5 && (
