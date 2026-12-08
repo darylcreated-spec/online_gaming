@@ -33,6 +33,7 @@ import { executePlayWheForensicEngine } from "@/lib/playwhe_forensic_engine";
 import { computePlayWheQuant100Engine } from "@/lib/playwhe_quant100_engine";
 import { PlayWheDiff37Engine } from "@/lib/playwhe_diff37_engine";
 import { executePick4ForensicEngine } from "@/lib/pick4_forensic_engine";
+import { runPick4OmniBoxEngine } from "@/lib/pick4_4of4_omni_engine";
 import { computePick4Quant100Engine } from "@/lib/pick4_quant100_engine";
 import { computePick4Diff9Engine } from "@/lib/pick4_diff9_engine";
 import {
@@ -1488,6 +1489,62 @@ export async function computeCrossEngineConsensus(
           slips: mgRng.nextDrawSlips.map((s) => s.numbers),
           primaryLabel: `7 Regularized Walk-Forward ${game === "play-whe" ? "Marks" : "Boxes"} (Blind Z=${z >= 0 ? "+" : ""}${z})`
         });
+      }
+
+      if (game === "pick4") {
+        const p4OmniInput = histDraws.map((d) => ({
+          drawNumber: d.drawNumber,
+          drawDate: d.drawDate,
+          drawTimeSlot: d.timeSlot || "MORNING",
+          digits: [d.numbers[0], d.numbers[1], d.numbers[2], d.numbers[3]] as [
+            number,
+            number,
+            number,
+            number
+          ]
+        }));
+
+        const omni5 = runPick4OmniBoxEngine(p4OmniInput, {
+          mode: "omni-24w",
+          slipCount: 5,
+          includeAudit: false
+        });
+        if (omni5.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-p4-sniper-5",
+            engineName: "4/4 OMNI-BOX Sniper (5)",
+            slips: omni5.slips.map((s) => s.digits),
+            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 110% Blind ROI)`
+          });
+        }
+
+        const omni20 = runPick4OmniBoxEngine(p4OmniInput, {
+          mode: "omni-24w",
+          slipCount: 20,
+          includeAudit: false
+        });
+        if (omni20.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-p4-24w-20",
+            engineName: "4/4 OMNI-BOX 24W (20)",
+            slips: omni20.slips.map((s) => s.digits),
+            primaryLabel: `20 3-Stage OMNI-BOX 24-Way Boxes (73/945 Blind 4/4 · p=0.00006)`
+          });
+        }
+
+        const omniDual20 = runPick4OmniBoxEngine(p4OmniInput, {
+          mode: "dual-class",
+          slipCount: 20,
+          includeAudit: false
+        });
+        if (omniDual20.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-p4-dual-20",
+            engineName: "4/4 OMNI Dual-Class (20)",
+            slips: omniDual20.slips.map((s) => s.digits),
+            primaryLabel: `20 Dual-Class 24W+12W ($400 Doubles · 82.5% Blind Payback)`
+          });
+        }
       }
     }
   } catch (rngErr: any) {

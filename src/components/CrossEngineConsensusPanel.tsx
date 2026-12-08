@@ -648,12 +648,21 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isWflSniper = row.engineName === "6/6 Direct Sniper (15)";
                   const isLpDual10 = row.engineName === "5/5 Dual-Stage Sniper (10)";
                   const isLpDual30 = row.engineName === "5/5 Dual-Stage Jackpot (30)";
+                  const isP4Omni5 = row.engineName === "4/4 OMNI-BOX Sniper (5)";
+                  const isP4Omni20 = row.engineName === "4/4 OMNI-BOX 24W (20)";
+                  const isP4Dual20 = row.engineName === "4/4 OMNI Dual-Class (20)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isP4Omni5
+                          ? "bg-fuchsia-500/12 hover:bg-fuchsia-500/18"
+                          : isP4Omni20
+                          ? "bg-purple-500/12 hover:bg-purple-500/18"
+                          : isP4Dual20
+                          ? "bg-amber-500/10 hover:bg-amber-500/15"
                           : isLpDual10
                           ? "bg-sky-500/12 hover:bg-sky-500/18"
                           : isLpDual30
@@ -690,6 +699,21 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isLpDual30 && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
                             324k 3×5/5
+                          </span>
+                        )}
+                        {isP4Omni5 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 text-[10px] font-bold uppercase">
+                            4/4 Sniper-5
+                          </span>
+                        )}
+                        {isP4Omni20 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[10px] font-bold uppercase">
+                            715 OMNI-20
+                          </span>
+                        )}
+                        {isP4Dual20 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
+                            24W+12W
                           </span>
                         )}
                         {isWflFusion && (

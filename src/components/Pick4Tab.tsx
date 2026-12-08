@@ -40,6 +40,7 @@ import GameHeaderBanner from "@/components/GameHeaderBanner";
 import Pick4Diff9Panel from "@/components/Pick4Diff9Panel";
 import Pick4AuditPanel from "@/components/Pick4AuditPanel";
 import Pick4ForensicPanel from "@/components/Pick4ForensicPanel";
+import Pick4OmniBoxPanel from "@/components/Pick4OmniBoxPanel";
 import Lucky7EnginePanel from "@/components/Lucky7EnginePanel";
 import UniversalRngLabPanel from "@/components/UniversalRngLabPanel";
 import CrossEngineConsensusPanel from "@/components/CrossEngineConsensusPanel";
@@ -58,7 +59,7 @@ interface Pick4Draw {
 }
 
 export default function Pick4Tab() {
-  const [activeSubTab, setActiveSubTab] = useState<"dashboard" | "consensus" | "lucky7" | "rng-lab" | "math" | "diff-9" | "audit" | "forensic" | "backtest" | "archive" | "explain">("dashboard");
+  const [activeSubTab, setActiveSubTab] = useState<"dashboard" | "omni-box" | "consensus" | "lucky7" | "rng-lab" | "math" | "diff-9" | "audit" | "forensic" | "backtest" | "archive" | "explain">("dashboard");
   const [draws, setDraws] = useState<Pick4Draw[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<any>(null);
@@ -223,6 +224,18 @@ export default function Pick4Tab() {
         >
           <BarChart2 className="w-3.5 h-3.5" />
           DASHBOARD & STATS
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab("omni-box")}
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold font-mono tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === "omni-box"
+              ? "bg-gradient-to-r from-purple-500 to-fuchsia-500 text-slate-950 font-black shadow-[0_0_15px_rgba(168,85,247,0.45)]"
+              : "text-fuchsia-300/95 hover:text-fuchsia-200 hover:bg-purple-500/15"
+          }`}
+        >
+          <Crosshair className="w-3.5 h-3.5" />
+          4/4 OMNI-BOX
         </button>
 
         <button
@@ -444,6 +457,10 @@ export default function Pick4Tab() {
             </div>
           )}
         </div>
+      )}
+
+      {activeSubTab === "omni-box" && (
+        <Pick4OmniBoxPanel />
       )}
 
       {/* Subtab: Mathematical Engine */}
