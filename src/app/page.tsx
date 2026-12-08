@@ -20,6 +20,7 @@ import LottoDiff35Panel from "@/components/LottoDiff35Panel";
 import LottoQuant100Panel from "@/components/LottoQuant100Panel";
 import LottoAuditPanel from "@/components/LottoAuditPanel";
 import LottoForensicPanel from "@/components/LottoForensicPanel";
+import LottoPlus5of5StrikePanel from "@/components/LottoPlus5of5StrikePanel";
 import Lucky7EnginePanel from "@/components/Lucky7EnginePanel";
 import UniversalRngLabPanel from "@/components/UniversalRngLabPanel";
 import CrossEngineConsensusPanel from "@/components/CrossEngineConsensusPanel";
@@ -106,7 +107,7 @@ const PlayWheIcon = (props: React.SVGProps<SVGSVGElement>) => (
 export default function Home() {
   const [activeTab, setActiveTab] = useState<"welcome" | "lotto-plus" | "scanner" | "play-whe" | "win-for-life" | "cashpot" | "pick4" | "fast-cash" | "syndicate" | "engine-tracker" | "settings">("welcome");
   const [utilitySubTool, setUtilitySubTool] = useState<"scanner" | "nl-query">("scanner");
-  const [lottoSubTab, setLottoSubTab] = useState<"dashboard" | "consensus" | "lucky-7" | "rng-lab" | "math-engine" | "diff-35" | "quant-100" | "forensic" | "audit" | "history" | "builder" | "explain">("dashboard");
+  const [lottoSubTab, setLottoSubTab] = useState<"dashboard" | "strike-5of5" | "consensus" | "lucky-7" | "rng-lab" | "math-engine" | "diff-35" | "quant-100" | "forensic" | "audit" | "history" | "builder" | "explain">("dashboard");
   const [playWheSubTab, setPlayWheSubTab] = useState<"dashboard" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "history" | "translator" | "relationship" | "hits" | "explain" | "network" | "audit" | "forensic">("dashboard");
   
   const [mobileSheet, setMobileSheet] = useState<null | "games" | "more">(null);
@@ -624,6 +625,7 @@ export default function Home() {
             <div className="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800 w-full md:w-fit overflow-x-auto flex-nowrap sleek-scrollbar gap-1 font-sans">
               {[
                 { id: "dashboard", label: "Overview and Stats", icon: BarChart2 },
+                { id: "strike-5of5", label: "5/5 STRIKE", icon: Crosshair },
                 { id: "consensus", label: "Consensus Lock", icon: ShieldCheck },
                 { id: "lucky-7", label: "Lucky 7", icon: GitMerge },
                 { id: "rng-lab", label: "RNG Lab", icon: Sliders },
@@ -682,6 +684,12 @@ export default function Home() {
               timeframe={timeframe}
               setTimeframe={setTimeframe}
             />
+          </div>
+        )}
+
+        {activeTab === "lotto-plus" && lottoSubTab === "strike-5of5" && (
+          <div className="tab-content-enter">
+            <LottoPlus5of5StrikePanel />
           </div>
         )}
 

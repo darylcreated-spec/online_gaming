@@ -646,12 +646,18 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isTriV3 = row.engineName === "5/5 Tri-Manifold v3 (20)";
                   const isWflFusion = row.engineName === "6/6 Jackpot-Fusion (10)";
                   const isWflSniper = row.engineName === "6/6 Direct Sniper (15)";
+                  const isLpDual10 = row.engineName === "5/5 Dual-Stage Sniper (10)";
+                  const isLpDual30 = row.engineName === "5/5 Dual-Stage Jackpot (30)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isLpDual10
+                          ? "bg-sky-500/12 hover:bg-sky-500/18"
+                          : isLpDual30
+                          ? "bg-amber-500/10 hover:bg-amber-500/15"
                           : isWflFusion
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
                           : isWflSniper
@@ -674,6 +680,16 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isPortfolio && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase">
                             Covering
+                          </span>
+                        )}
+                        {isLpDual10 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-bold uppercase">
+                            5/5 Dual-10
+                          </span>
+                        )}
+                        {isLpDual30 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
+                            324k 3×5/5
                           </span>
                         )}
                         {isWflFusion && (

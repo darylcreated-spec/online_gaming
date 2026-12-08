@@ -22,6 +22,7 @@ import { executeCashPotForensicEngine } from "@/lib/cashpot_forensic_engine";
 import { computeCashPotQuant100Engine } from "@/lib/cashpot_quant100_engine";
 import { CashPotDiffEngine } from "@/lib/cashpot_diff20_engine";
 import { executeLottoForensicEngine } from "@/lib/lotto_forensic_engine";
+import { runLottoPlus5of5StrikeEngine } from "@/lib/lotto_5of5_strike_engine";
 import { computeLottoQuant100Engine } from "@/lib/lotto_quant100_engine";
 import { computeSum35DiffEngine } from "@/lib/lotto_diff35_engine";
 import { executeWinForLifeForensicEngine } from "@/lib/winforlife_forensic_engine";
@@ -1366,8 +1367,72 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // 2.7 Direct 376,740-Space Win For Life 6/6 Strike Engines (Cash Ball excluded from eval; Most-Won CB attached)
-      if (game === "win-for-life") {
+      // 2.7 Direct 376,740-Space Win For Life 6/6 Strike & 324,632-Space Lotto Plus 5/5 Strike Engines
+      if (game === "lotto-plus") {
+        // Load full raw draws (including legacy <=#944 warm-up) so Consensus matches /api/lotto/strike-5of5 bit-for-bit
+        let rawLpRows = await query<any>(
+          "SELECT draw_number, draw_date, num1, num2, num3, num4, num5, powerball FROM draws ORDER BY CAST(draw_number AS INTEGER) ASC"
+        ).catch(() => []);
+        if (!rawLpRows || rawLpRows.length < 20) {
+          rawLpRows = await query<any>(
+            "SELECT draw_number, draw_date, num1, num2, num3, num4, num5, powerball FROM lotto_draws ORDER BY CAST(draw_number AS INTEGER) ASC"
+          ).catch(() => []);
+        }
+        const lpStrikeInput =
+          rawLpRows && rawLpRows.length >= 20
+            ? rawLpRows
+                .map((r: any) => ({
+                  drawNumber: Number(r.draw_number),
+                  drawDate: String(r.draw_date || "").slice(0, 10),
+                  numbers: [
+                    Number(r.num1),
+                    Number(r.num2),
+                    Number(r.num3),
+                    Number(r.num4),
+                    Number(r.num5)
+                  ].sort((a, b) => a - b),
+                  powerball: Math.max(1, Math.min(10, Number(r.powerball || 1)))
+                }))
+                .filter((d: any) => d.numbers.every((n: number) => Number.isInteger(n) && n >= 1 && n <= 36))
+            : histDraws.map((d) => ({
+                drawNumber: d.drawNumber,
+                drawDate: d.drawDate,
+                numbers: d.numbers,
+                powerball: Math.max(1, Math.min(10, Number(d.bonus || 1)))
+              }));
+
+        const lpDual10 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
+          mode: "dual-stage",
+          slipCount: 10,
+          includeAudit: false
+        });
+        if (lpDual10.slips.length > 0) {
+          const pbStr = String(lpDual10.mostWonPowerball).padStart(2, "0");
+          engineSummaries.push({
+            engineKey: "strike-lp-dual-10",
+            engineName: "5/5 Dual-Stage Sniper (10)",
+            slips: lpDual10.slips.map((s) => s.numbers),
+            bonusBalls: lpDual10.slips.map((s) => s.powerball),
+            primaryLabel: `10 SplitHC Poisson + Carry-1 Slips (Most-Won PB ${pbStr})`
+          });
+        }
+
+        const lpDual30 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
+          mode: "dual-stage",
+          slipCount: 30,
+          includeAudit: false
+        });
+        if (lpDual30.slips.length > 0) {
+          const pbStr = String(lpDual30.mostWonPowerball).padStart(2, "0");
+          engineSummaries.push({
+            engineKey: "strike-lp-dual-30",
+            engineName: "5/5 Dual-Stage Jackpot (30)",
+            slips: lpDual30.slips.map((s) => s.numbers),
+            bonusBalls: lpDual30.slips.map((s) => s.powerball),
+            primaryLabel: `30 Dual-Stage 324k Jackpot Slips (3x Blind 5/5 · Most-Won PB ${pbStr})`
+          });
+        }
+      } else if (game === "win-for-life") {
         const wflStrikeInput = histDraws.map((d) => {
           const cb = Number(d.bonus || 1);
           return {
