@@ -108,7 +108,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<"welcome" | "lotto-plus" | "scanner" | "play-whe" | "win-for-life" | "cashpot" | "pick4" | "fast-cash" | "syndicate" | "engine-tracker" | "settings">("welcome");
   const [utilitySubTool, setUtilitySubTool] = useState<"scanner" | "nl-query">("scanner");
   const [lottoSubTab, setLottoSubTab] = useState<"dashboard" | "strike-5of5" | "consensus" | "lucky-7" | "rng-lab" | "math-engine" | "diff-35" | "quant-100" | "forensic" | "audit" | "history" | "builder" | "explain">("dashboard");
-  const [playWheSubTab, setPlayWheSubTab] = useState<"dashboard" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "history" | "translator" | "relationship" | "hits" | "explain" | "network" | "audit" | "forensic">("dashboard");
+  const [playWheSubTab, setPlayWheSubTab] = useState<"dashboard" | "omni-strike" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "history" | "translator" | "relationship" | "hits" | "explain" | "network" | "audit" | "forensic">("dashboard");
   
   const [mobileSheet, setMobileSheet] = useState<null | "games" | "more">(null);
   const [desktopGamesOpen, setDesktopGamesOpen] = useState(false);

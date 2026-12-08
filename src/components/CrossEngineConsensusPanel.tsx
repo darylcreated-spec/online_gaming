@@ -651,12 +651,21 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isP4Omni5 = row.engineName === "4/4 OMNI-BOX Sniper (5)";
                   const isP4Omni20 = row.engineName === "4/4 OMNI-BOX 24W (20)";
                   const isP4Dual20 = row.engineName === "4/4 OMNI Dual-Class (20)";
+                  const isPwOmniSoft5 = row.engineName === "1/36 OMNI Smooth-CD12 (5)";
+                  const isPwOmniCd5 = row.engineName === "1/36 OMNI Cooled-Hot (5)";
+                  const isPwOmniBandit10 = row.engineName === "1/36 OMNI Bandit (10)";
                   return (
                     <tr
                       key={row.engineName}
                       className={
                         isPortfolio
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
+                          : isPwOmniSoft5
+                          ? "bg-amber-500/12 hover:bg-amber-500/18"
+                          : isPwOmniCd5
+                          ? "bg-emerald-500/12 hover:bg-emerald-500/18"
+                          : isPwOmniBandit10
+                          ? "bg-purple-500/12 hover:bg-purple-500/18"
                           : isP4Omni5
                           ? "bg-fuchsia-500/12 hover:bg-fuchsia-500/18"
                           : isP4Omni20
@@ -714,6 +723,21 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isP4Dual20 && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
                             24W+12W
+                          </span>
+                        )}
+                        {isPwOmniSoft5 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
+                            OMNI CD12-5
+                          </span>
+                        )}
+                        {isPwOmniCd5 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase">
+                            Cooled-Hot 5
+                          </span>
+                        )}
+                        {isPwOmniBandit10 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[10px] font-bold uppercase">
+                            10k Bandit
                           </span>
                         )}
                         {isWflFusion && (

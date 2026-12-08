@@ -30,6 +30,7 @@ import { runWinForLife6of6StrikeEngine } from "@/lib/winforlife_6of6_strike_engi
 import { computeWinForLifeQuant100Engine } from "@/lib/winforlife_quant100_engine";
 import { computeWinForLifeDiff28Engine } from "@/lib/winforlife_diff28_engine";
 import { executePlayWheForensicEngine } from "@/lib/playwhe_forensic_engine";
+import { runPlayWheOmniStrikeEngine } from "@/lib/playwhe_omni_strike_engine";
 import { computePlayWheQuant100Engine } from "@/lib/playwhe_quant100_engine";
 import { PlayWheDiff37Engine } from "@/lib/playwhe_diff37_engine";
 import { executePick4ForensicEngine } from "@/lib/pick4_forensic_engine";
@@ -1489,6 +1490,57 @@ export async function computeCrossEngineConsensus(
           slips: mgRng.nextDrawSlips.map((s) => s.numbers),
           primaryLabel: `7 Regularized Walk-Forward ${game === "play-whe" ? "Marks" : "Boxes"} (Blind Z=${z >= 0 ? "+" : ""}${z})`
         });
+      }
+
+      if (game === "play-whe") {
+        const pwOmniInput = histDraws.map((d) => ({
+          drawNumber: d.drawNumber,
+          drawDate: d.drawDate,
+          drawTimeSlot: d.timeSlot || "Morning",
+          winningNumber: d.numbers[0]
+        }));
+
+        const pwSoft5 = runPlayWheOmniStrikeEngine(pwOmniInput, {
+          mode: "soft-cd12",
+          markCount: 5,
+          includeAudit: false
+        });
+        if (pwSoft5.selectedMarks.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-pw-soft-5",
+            engineName: "1/36 OMNI Smooth-CD12 (5)",
+            slips: pwSoft5.selectedMarks.map((m) => [m.markNumber]),
+            primaryLabel: `5 Smooth-Decay CD12 + Anti-Slot/D37 + Halo Marks (Conv ${pwSoft5.conviction.percentile}% · 334/2k Blind)`
+          });
+        }
+
+        const pwCd12_5 = runPlayWheOmniStrikeEngine(pwOmniInput, {
+          mode: "omni-cd12",
+          markCount: 5,
+          includeAudit: false
+        });
+        if (pwCd12_5.selectedMarks.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-pw-cd12-5",
+            engineName: "1/36 OMNI Cooled-Hot (5)",
+            slips: pwCd12_5.selectedMarks.map((m) => [m.markNumber]),
+            primaryLabel: `5 Hard CD12 Cooled-Hot + Anti-Slot/D37 Marks (332/2k Blind · p=0.0003)`
+          });
+        }
+
+        const pwBandit10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
+          mode: "omni-bandit",
+          markCount: 10,
+          includeAudit: false
+        });
+        if (pwBandit10.selectedMarks.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-pw-bandit-10",
+            engineName: "1/36 OMNI Bandit (10)",
+            slips: pwBandit10.selectedMarks.map((m) => [m.markNumber]),
+            primaryLabel: `10 5-Expert Hedge Bandit Marks (2,879/10k Blind · p=0.0125)`
+          });
+        }
       }
 
       if (game === "pick4") {

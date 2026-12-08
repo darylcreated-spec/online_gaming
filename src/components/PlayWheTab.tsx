@@ -45,6 +45,7 @@ import GameHeaderBanner from "@/components/GameHeaderBanner";
 import PlayWheAuditPanel from "@/components/PlayWheAuditPanel";
 import PlayWheDiff37Panel from "@/components/PlayWheDiff37Panel";
 import PlayWheForensicPanel from "@/components/PlayWheForensicPanel";
+import PlayWheOmniStrikePanel from "@/components/PlayWheOmniStrikePanel";
 import Lucky7EnginePanel from "@/components/Lucky7EnginePanel";
 import UniversalRngLabPanel from "@/components/UniversalRngLabPanel";
 import CrossEngineConsensusPanel from "@/components/CrossEngineConsensusPanel";
@@ -107,12 +108,12 @@ export default function PlayWheTab({
   showExplainer,
   onShowExplainerChange
 }: {
-  activeSubTab?: "translator" | "dashboard" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network";
-  onSubTabChange?: (tab: "translator" | "dashboard" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network") => void;
+  activeSubTab?: "translator" | "dashboard" | "omni-strike" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network";
+  onSubTabChange?: (tab: "translator" | "dashboard" | "omni-strike" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network") => void;
   showExplainer?: boolean;
   onShowExplainerChange?: (show: boolean) => void;
 } = {}) {
-  const [localSubTab, setLocalSubTab] = useState<"translator" | "dashboard" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network">("dashboard");
+  const [localSubTab, setLocalSubTab] = useState<"translator" | "dashboard" | "omni-strike" | "consensus" | "lucky7" | "rng-lab" | "transition" | "math-engine" | "diff" | "audit" | "forensic" | "relationship" | "history" | "hits" | "explain" | "network">("dashboard");
   const [localShowHelp, setLocalShowHelp] = useState(false);
 
   const subTab = activeSubTab !== undefined ? activeSubTab : localSubTab;
@@ -673,6 +674,18 @@ export default function PlayWheTab({
         >
           <BarChart2 className="w-3.5 h-3.5" />
           DASHBOARD & STATS
+        </button>
+
+        <button
+          onClick={() => setSubTab("omni-strike")}
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold font-mono tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            subTab === "omni-strike"
+              ? "bg-amber-400 text-slate-950 font-black shadow-[0_0_18px_rgba(251,191,36,0.45)]"
+              : "text-amber-300 hover:text-amber-200 hover:bg-amber-500/15 border border-amber-500/30"
+          }`}
+        >
+          <Crosshair className="w-3.5 h-3.5" />
+          1/36 OMNI-STRIKE
         </button>
 
         <button
@@ -3173,6 +3186,9 @@ export default function PlayWheTab({
 
       {/* FORENSIC ENGINE PANEL */}
       {subTab === "forensic" && <PlayWheForensicPanel />}
+
+      {/* 1/36 OMNI-STRIKE PANEL */}
+      {subTab === "omni-strike" && <PlayWheOmniStrikePanel />}
 
       {/* LUCKY 7 ENGINE PANEL */}
       {subTab === "consensus" && <CrossEngineConsensusPanel game="play-whe" />}
