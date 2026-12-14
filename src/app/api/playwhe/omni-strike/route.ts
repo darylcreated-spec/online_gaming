@@ -36,9 +36,9 @@ export async function GET(request: NextRequest) {
       modeParam === "ewma-halo" ||
       modeParam === "omni-bandit"
         ? modeParam
-        : "soft-cd12";
+        : "omni-bandit";
 
-    const marksParam = Number(searchParams.get("marks") || 5);
+    const marksParam = Number(searchParams.get("marks") || 10);
     const markCount: PlayWheOmniMarkTier =
       marksParam === 1 ||
       marksParam === 3 ||
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       marksParam === 7 ||
       marksParam === 10
         ? marksParam
-        : 5;
+        : 10;
 
     const includeAudit = searchParams.get("audit") !== "false";
     const draws = await loadPlayWheDraws();

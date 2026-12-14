@@ -255,8 +255,8 @@ export function runPlayWheOmniStrikeEngine(
   }
 ): PlayWheOmniStrikeOutput {
   const tStart = Date.now();
-  const mode: PlayWheOmniMode = options?.mode ?? "soft-cd12";
-  const markCount: PlayWheOmniMarkTier = options?.markCount ?? 5;
+  const mode: PlayWheOmniMode = options?.mode ?? "omni-bandit";
+  const markCount: PlayWheOmniMarkTier = options?.markCount ?? 10;
   const includeAudit = options?.includeAudit !== false;
 
   const draws = [...rawDraws]

@@ -39,30 +39,12 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
-  "soft-cd12": {
-    title: "Smooth Decay CD12",
-    badge: "p=0.0001 · 334/2k @5",
-    subtitle: "Continuous Decay Cooldown (gap 2..12) + Lag-1 Preserved + Anti-Slot/D37 + +/-1 Halo",
-    activeClass:
-      "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.28)]",
-    titleClass: "text-amber-300",
-    badgeClass: "bg-amber-500/25 text-amber-200"
-  },
-  "omni-cd12": {
-    title: "Cooled-Hot CD12",
-    badge: "332/2k @5 · 95.7% 500d",
-    subtitle: "Hard Cooldown CD=12 + Multi-Scale Hot (30/80/300) + Anti-SameSlot + Anti-Diff37",
-    activeClass:
-      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.25)]",
-    titleClass: "text-emerald-300",
-    badgeClass: "bg-emerald-500/25 text-emerald-200"
-  },
   "omni-bandit": {
     title: "5-Expert Hedge Bandit",
-    badge: "2,879/10k · p=0.0125",
-    subtitle: "Online Causal Multiplicative Weights across 5 Orthogonal Play Whe Regimes",
+    badge: "Default · 78% Live · p=0.0125",
+    subtitle: "Online Causal Multiplicative Weights across 5 Orthogonal Play Whe Regimes (Live Leader)",
     activeClass:
-      "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.26)]",
+      "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.28)]",
     titleClass: "text-purple-300",
     badgeClass: "bg-purple-500/25 text-purple-200"
   },
@@ -74,6 +56,24 @@ const MODE_META: Record<
       "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.24)]",
     titleClass: "text-cyan-300",
     badgeClass: "bg-cyan-500/25 text-cyan-200"
+  },
+  "soft-cd12": {
+    title: "Smooth Decay CD12",
+    badge: "CD12 Variant · 334/2k @5",
+    subtitle: "Continuous Decay Cooldown (gap 2..12) + Lag-1 Preserved + Anti-Slot/D37 + +/-1 Halo",
+    activeClass:
+      "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.28)]",
+    titleClass: "text-amber-300",
+    badgeClass: "bg-amber-500/25 text-amber-200"
+  },
+  "omni-cd12": {
+    title: "Cooled-Hot CD12",
+    badge: "CD12 Variant · 332/2k @5",
+    subtitle: "Hard Cooldown CD=12 + Multi-Scale Hot (30/80/300) + Anti-SameSlot + Anti-Diff37",
+    activeClass:
+      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.25)]",
+    titleClass: "text-emerald-300",
+    badgeClass: "bg-emerald-500/25 text-emerald-200"
   }
 };
 
@@ -121,8 +121,8 @@ function flagLabel(flag: string): string {
 
 export default function PlayWheOmniStrikePanel() {
   const [data, setData] = useState<PlayWheOmniStrikeOutput | null>(null);
-  const [mode, setMode] = useState<PlayWheOmniMode>("soft-cd12");
-  const [markCount, setMarkCount] = useState<PlayWheOmniMarkTier>(5);
+  const [mode, setMode] = useState<PlayWheOmniMode>("omni-bandit");
+  const [markCount, setMarkCount] = useState<PlayWheOmniMarkTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);

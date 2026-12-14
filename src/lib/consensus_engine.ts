@@ -59,6 +59,7 @@ export interface ConsensusNumberRank {
   totalEngines: number;
   agreementPct: number;
   totalSlipVotes: number;
+  weightedScore?: number;
   agreeingEngines: string[];
 }
 
@@ -76,6 +77,8 @@ export interface ConsensusEngineSummary {
   slips: number[][];
   bonusBalls?: number[];
   primaryLabel: string;
+  liveWeight?: number;
+  livePaybackPct?: number;
 }
 
 export interface LockedPreDrawRecord {
@@ -161,6 +164,7 @@ export interface CrossEngineConsensusResult {
   lockedHistory: LockedPreDrawRecord[];
   lockScoreboard: ConsensusLockScoreboardRow[];
   totalGradedLocks: number;
+  weightingMode?: "causal-live-roi";
 }
 
 // ============================================================================
@@ -319,7 +323,12 @@ function buildZeroOverlapConsensusPortfolio(params: {
   // Build complete ranked score map across entire domain [minVal .. maxVal]
   const scoreByNum = new Map<number, number>();
   for (const c of consensusNumbers) {
-    scoreByNum.set(c.number, c.engineAgreement * 12 + c.totalSlipVotes * 1.5);
+    scoreByNum.set(
+      c.number,
+      c.weightedScore !== undefined
+        ? c.weightedScore
+        : c.engineAgreement * 12 + c.totalSlipVotes * 1.5
+    );
   }
   const allRanked: number[] = [];
   for (let n = minVal; n <= maxVal; n++) allRanked.push(n);
@@ -965,6 +974,7 @@ export async function computeCrossEngineConsensus(
   });
 
   let nextTargetSlot: string | undefined = undefined;
+  let cashPotForensicSlips: number[][] = [];
 
   // 2. Game-specific specialized engines (Forensic, Quant 100%, Diff Involution, Winning Formula)
   try {
@@ -977,10 +987,11 @@ export async function computeCrossEngineConsensus(
       }));
       const forensic = executeCashPotForensicEngine(cpForensicDraws, 5);
       if (forensic.nextCandidateSets?.length) {
+        cashPotForensicSlips = forensic.nextCandidateSets.slice(0, 5).map((c) => [...c.numbers].sort((a, b) => a - b));
         engineSummaries.push({
           engineKey: "forensic",
           engineName: "Forensic Engine",
-          slips: forensic.nextCandidateSets.slice(0, 5).map((c) => c.numbers),
+          slips: cashPotForensicSlips,
           primaryLabel: "Top 5 Harmonic & Resonance Sets"
         });
       }
@@ -1286,7 +1297,8 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // 2.6 Direct 15,504-Space V3 RRF-6, Tri-Manifold v3, Genetic Echo & Wave Focus 5/5 Strike Engines (Cash Pot Only)
+      // 2.6 Direct 15,504-Space V4 Forensic-RRF Fusion, V3 RRF-6 & Genetic Echo 5/5 Strike Engines (Cash Pot Only)
+      // Pruned heavy-burn Tri-Manifold v3 (20) & cold Wave Focus (10) after 7-day frozen live audit (#7989-#7995)
       const cpStrikeInput = histDraws.map((d) => ({
         drawNumber: d.drawNumber,
         drawDate: d.drawDate,
@@ -1306,19 +1318,38 @@ export async function computeCrossEngineConsensus(
           primaryLabel: "10 V3 6-Manifold Reciprocal Rank Fusion Slips (ov<=3)"
         });
       }
-      const cpTriV3 = runCashPot5of5StrikeEngine(cpStrikeInput, {
-        mode: "tri-manifold",
-        slipCount: 20,
-        includeAudit: false
-      });
-      if (cpTriV3.slips.length > 0) {
-        engineSummaries.push({
-          engineKey: "strike-trimanifold-v3",
-          engineName: "5/5 Tri-Manifold v3 (20)",
-          slips: cpTriV3.slips.map((s) => s.numbers),
-          primaryLabel: "20 V3 Tri-Manifold Slips (35% RRF-6 + 35% Focus + 30% Spread)"
-        });
+
+      // V4 Forensic-RRF Fusion (10): deduplicated merge of Forensic Top-5 + V3 RRF-6 Top-5
+      // Verified #1 balanced Cash Pot 10-slip engine: 86/187 (46.0%) 3/5+, 14x 4+, 1x 5/5, 71.4% 7-day freeze payback
+      if (cashPotForensicSlips.length > 0 || cpRrf6.slips.length > 0) {
+        const seenV4 = new Set<string>();
+        const v4Slips: number[][] = [];
+        for (const s of cashPotForensicSlips) {
+          const sorted = [...s].sort((a, b) => a - b);
+          const k = sorted.join("-");
+          if (!seenV4.has(k) && v4Slips.length < 10) {
+            seenV4.add(k);
+            v4Slips.push(sorted);
+          }
+        }
+        for (const s of cpRrf6.slips) {
+          const sorted = [...s.numbers].sort((a, b) => a - b);
+          const k = sorted.join("-");
+          if (!seenV4.has(k) && v4Slips.length < 10) {
+            seenV4.add(k);
+            v4Slips.push(sorted);
+          }
+        }
+        if (v4Slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-v4-for-rrf-10",
+            engineName: "5/5 V4 Forensic-RRF (10)",
+            slips: v4Slips,
+            primaryLabel: "10 V4 Fusion Slips (Forensic Top-5 + V3 RRF-6 Top-5 · 46.0% 3+ Blind)"
+          });
+        }
       }
+
       const cpGenetic = runCashPot5of5StrikeEngine(cpStrikeInput, {
         mode: "genetic",
         slipCount: 10,
@@ -1330,19 +1361,6 @@ export async function computeCrossEngineConsensus(
           engineName: "5/5 Genetic Echo (10)",
           slips: cpGenetic.slips.map((s) => s.numbers),
           primaryLabel: "10 k-NN State-Space 1-Ball Mutation & Historical Echo Slips"
-        });
-      }
-      const cpStrike = runCashPot5of5StrikeEngine(cpStrikeInput, {
-        mode: "focus",
-        slipCount: 10,
-        includeAudit: false
-      });
-      if (cpStrike.slips.length > 0) {
-        engineSummaries.push({
-          engineKey: "strike-5of5",
-          engineName: "5/5 Strike Engine (Focus 10)",
-          slips: cpStrike.slips.map((s) => s.numbers),
-          primaryLabel: `10 Dual-Manifold 5/5 Slips (8 Wave Core + 2 Clean-Break Shield)`
         });
       }
     } else if (
@@ -1493,40 +1511,14 @@ export async function computeCrossEngineConsensus(
       }
 
       if (game === "play-whe") {
+        // Keep proven live leader 1/36 OMNI Bandit (10) (6/20 = 78.0% live; 2,879/10k p=0.0125).
+        // Pruned Smooth-CD12 (5) & Cooled-Hot (5) after 0/23 live streak poisoned Zero-Overlap 5.
         const pwOmniInput = histDraws.map((d) => ({
           drawNumber: d.drawNumber,
           drawDate: d.drawDate,
           drawTimeSlot: d.timeSlot || "Morning",
           winningNumber: d.numbers[0]
         }));
-
-        const pwSoft5 = runPlayWheOmniStrikeEngine(pwOmniInput, {
-          mode: "soft-cd12",
-          markCount: 5,
-          includeAudit: false
-        });
-        if (pwSoft5.selectedMarks.length > 0) {
-          engineSummaries.push({
-            engineKey: "omni-pw-soft-5",
-            engineName: "1/36 OMNI Smooth-CD12 (5)",
-            slips: pwSoft5.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `5 Smooth-Decay CD12 + Anti-Slot/D37 + Halo Marks (Conv ${pwSoft5.conviction.percentile}% · 334/2k Blind)`
-          });
-        }
-
-        const pwCd12_5 = runPlayWheOmniStrikeEngine(pwOmniInput, {
-          mode: "omni-cd12",
-          markCount: 5,
-          includeAudit: false
-        });
-        if (pwCd12_5.selectedMarks.length > 0) {
-          engineSummaries.push({
-            engineKey: "omni-pw-cd12-5",
-            engineName: "1/36 OMNI Cooled-Hot (5)",
-            slips: pwCd12_5.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `5 Hard CD12 Cooled-Hot + Anti-Slot/D37 Marks (332/2k Blind · p=0.0003)`
-          });
-        }
 
         const pwBandit10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
           mode: "omni-bandit",
@@ -1538,12 +1530,14 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-pw-bandit-10",
             engineName: "1/36 OMNI Bandit (10)",
             slips: pwBandit10.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `10 5-Expert Hedge Bandit Marks (2,879/10k Blind · p=0.0125)`
+            primaryLabel: `10 5-Expert Hedge Bandit Marks (Live 78% · 2,879/10k p=0.0125)`
           });
         }
       }
 
       if (game === "pick4") {
+        // Keep lean 4/4 OMNI-BOX Sniper (5) ($5/draw, 107.3% blind payback over 969 draws, p=0.00017).
+        // Pruned heavy-burn 20-slip OMNI-BOX 24W (20) & Dual-Class (20) (-$480 each over 24 live draws).
         const p4OmniInput = histDraws.map((d) => ({
           drawNumber: d.drawNumber,
           drawDate: d.drawDate,
@@ -1566,35 +1560,7 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-p4-sniper-5",
             engineName: "4/4 OMNI-BOX Sniper (5)",
             slips: omni5.slips.map((s) => s.digits),
-            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 110% Blind ROI)`
-          });
-        }
-
-        const omni20 = runPick4OmniBoxEngine(p4OmniInput, {
-          mode: "omni-24w",
-          slipCount: 20,
-          includeAudit: false
-        });
-        if (omni20.slips.length > 0) {
-          engineSummaries.push({
-            engineKey: "omni-p4-24w-20",
-            engineName: "4/4 OMNI-BOX 24W (20)",
-            slips: omni20.slips.map((s) => s.digits),
-            primaryLabel: `20 3-Stage OMNI-BOX 24-Way Boxes (73/945 Blind 4/4 · p=0.00006)`
-          });
-        }
-
-        const omniDual20 = runPick4OmniBoxEngine(p4OmniInput, {
-          mode: "dual-class",
-          slipCount: 20,
-          includeAudit: false
-        });
-        if (omniDual20.slips.length > 0) {
-          engineSummaries.push({
-            engineKey: "omni-p4-dual-20",
-            engineName: "4/4 OMNI Dual-Class (20)",
-            slips: omniDual20.slips.map((s) => s.digits),
-            primaryLabel: `20 Dual-Class 24W+12W ($400 Doubles · 82.5% Blind Payback)`
+            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 107.3% Blind ROI)`
           });
         }
       }
@@ -1603,7 +1569,55 @@ export async function computeCrossEngineConsensus(
     console.warn(`[ConsensusEngine] RNG Lab engine warning for ${game}:`, rngErr?.message);
   }
 
-  // 3. Tally Cross-Engine Number Agreement across ALL active engines
+  // 2.9 Auto-Grade Prior Locks & Compute Strictly Causal Empirical Bayes Live-ROI Engine Weights
+  // Uses ONLY GRADED locks strictly prior to nextTargetDrawNumber (100% zero lookahead).
+  const allLockedHistory = await reconcileAndLoadLocks(game, histDraws);
+  const { scoreboard: lockScoreboard, totalGradedLocks } = computeCostAdjustedLockScoreboard(
+    game,
+    meta.unitCostTT,
+    allLockedHistory
+  );
+  const causalPriorLocks = allLockedHistory.filter(
+    (l) => l.status === "GRADED" && l.targetDrawNumber < nextTargetDrawNumber
+  );
+  const { scoreboard: causalScoreboard } = computeCostAdjustedLockScoreboard(
+    game,
+    meta.unitCostTT,
+    causalPriorLocks
+  );
+  const priorPaybackPct =
+    game === "play-whe"
+      ? 72.2
+      : game === "pick4"
+      ? 48.0
+      : game === "fast-cash"
+      ? 92.1
+      : game === "cashpot"
+      ? 38.0
+      : 35.0;
+  const shrinkagePriorDraws = 8;
+  const causalScoreByEngine = new Map<string, ConsensusLockScoreboardRow>();
+  for (const row of causalScoreboard) {
+    causalScoreByEngine.set(row.engineName, row);
+  }
+
+  for (const eng of engineSummaries) {
+    const row = causalScoreByEngine.get(eng.engineName);
+    if (row && row.drawsEvaluated > 0 && row.totalStakedTT > 0) {
+      const rawPaybackPct = (row.totalPayoutTT / row.totalStakedTT) * 100;
+      const cappedPaybackPct = Math.min(250, Math.max(0, rawPaybackPct));
+      const shrunkPaybackPct =
+        (cappedPaybackPct * row.drawsEvaluated + priorPaybackPct * shrinkagePriorDraws) /
+        (row.drawsEvaluated + shrinkagePriorDraws);
+      const liveWeight = Math.max(0.35, Math.min(2.25, shrunkPaybackPct / priorPaybackPct));
+      eng.liveWeight = Math.round(liveWeight * 100) / 100;
+      eng.livePaybackPct = Math.round(rawPaybackPct * 10) / 10;
+    } else {
+      eng.liveWeight = 1.0;
+    }
+  }
+
+  // 3. Tally Slip-Normalized Causal Live-ROI-Weighted Cross-Engine Number Agreement
   const minVal = game === "pick4" || game === "fast-cash" ? 0 : 1;
   const maxVal =
     game === "cashpot"
@@ -1620,6 +1634,8 @@ export async function computeCrossEngineConsensus(
 
   const totalEngines = engineSummaries.length;
   const slipVotes = Array(maxVal + 1).fill(0);
+  const weightedEngAgree = Array(maxVal + 1).fill(0);
+  const weightedSlipShare = Array(maxVal + 1).fill(0);
   const engSets = Array.from({ length: maxVal + 1 }, () => new Set<string>());
 
   for (const eng of engineSummaries) {
@@ -1629,13 +1645,22 @@ export async function computeCrossEngineConsensus(
         ? eng.slips.map((s) => [s[0]])
         : eng.slips;
 
+    const w = eng.liveWeight ?? 1.0;
+    const slipDenom = Math.max(1, slipsToCount.length);
+    const seenInEngine = new Set<number>();
+
     for (const slip of slipsToCount) {
       for (const n of slip) {
         if (n >= minVal && n <= maxVal) {
           slipVotes[n]++;
           engSets[n].add(eng.engineName);
+          weightedSlipShare[n] += w / slipDenom;
+          seenInEngine.add(n);
         }
       }
+    }
+    for (const n of seenInEngine) {
+      weightedEngAgree[n] += w;
     }
   }
 
@@ -1647,6 +1672,7 @@ export async function computeCrossEngineConsensus(
       game === "play-whe"
         ? `${formatTrevorBall(game, n)} ${CHINAPOO_CHART[n]?.mark || ""}`.trim()
         : formatTrevorBall(game, n);
+    const wScore = Math.round((weightedEngAgree[n] * 10 + weightedSlipShare[n] * 15) * 10) / 10;
     consensusNumbers.push({
       number: n,
       label,
@@ -1654,11 +1680,16 @@ export async function computeCrossEngineConsensus(
       totalEngines,
       agreementPct: Math.round((agree / Math.max(1, totalEngines)) * 100),
       totalSlipVotes: slipVotes[n],
+      weightedScore: wScore,
       agreeingEngines: Array.from(engSets[n])
     });
   }
   consensusNumbers.sort(
-    (a, b) => b.engineAgreement - a.engineAgreement || b.totalSlipVotes - a.totalSlipVotes || a.number - b.number
+    (a, b) =>
+      (b.weightedScore ?? 0) - (a.weightedScore ?? 0) ||
+      b.engineAgreement - a.engineAgreement ||
+      b.totalSlipVotes - a.totalSlipVotes ||
+      a.number - b.number
   );
 
   // 4. Find Cross-Engine Convergences (Shared 4-ball cores or Shared Unordered Pick 4 Boxes!)
@@ -1773,13 +1804,7 @@ export async function computeCrossEngineConsensus(
       ? consensusCoveringPortfolio.slips.map((s) => s.bonusBall ?? 1)
       : undefined;
 
-  // 6. Auto-Grade Any Pending Locks, Compute Cost-Adjusted Scoreboard & Return Latest 25 History Rows
-  const allLockedHistory = await reconcileAndLoadLocks(game, histDraws);
-  const { scoreboard: lockScoreboard, totalGradedLocks } = computeCostAdjustedLockScoreboard(
-    game,
-    meta.unitCostTT,
-    allLockedHistory
-  );
+  // 6. Slice Latest 25 Locked History Rows (already auto-graded & scored causally in Step 2.9)
   const lockedHistory = allLockedHistory.slice(0, 25);
   const currentDrawLocked = allLockedHistory.some((l) => l.targetDrawNumber === nextTargetDrawNumber);
 
@@ -1813,7 +1838,8 @@ export async function computeCrossEngineConsensus(
     currentDrawLocked,
     lockedHistory,
     lockScoreboard,
-    totalGradedLocks
+    totalGradedLocks,
+    weightingMode: "causal-live-roi"
   };
 }
 

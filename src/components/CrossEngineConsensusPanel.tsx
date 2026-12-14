@@ -277,6 +277,15 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
               <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-xs font-semibold">
                 {data.totalEnginesChecked} Engines Cross-Checked
               </span>
+              {data.weightingMode === "causal-live-roi" && (
+                <span
+                  className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-xs font-semibold inline-flex items-center gap-1"
+                  title="Slip-normalized causal Empirical Bayes weighting from strictly prior graded pre-draw locks (0.35x to 2.25x)."
+                >
+                  <TrendingUp className="w-3 h-3" />
+                  Live-ROI Weighted
+                </span>
+              )}
               {game !== "fast-cash" && (
                 <span
                   className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5"
@@ -461,7 +470,9 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                       {game === "play-whe" ? CHINAPOO_CHART[item.number]?.mark || item.label : `Rank #${idx + 1}`}
                     </div>
                     <div className="text-xs text-slate-400 font-mono">
-                      {item.totalSlipVotes} slip votes
+                      {item.weightedScore !== undefined
+                        ? `Wt ${item.weightedScore.toFixed(1)} · ${item.totalSlipVotes} votes`
+                        : `${item.totalSlipVotes} slip votes`}
                     </div>
                   </div>
                 </div>
@@ -643,6 +654,7 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                   const isStrike5 = row.engineName === "5/5 Strike Engine (Focus 10)";
                   const isGenetic5 = row.engineName === "5/5 Genetic Echo (10)";
                   const isRrf6 = row.engineName === "5/5 RRF-6 Consensus (10)";
+                  const isV4ForRrf = row.engineName === "5/5 V4 Forensic-RRF (10)";
                   const isTriV3 = row.engineName === "5/5 Tri-Manifold v3 (20)";
                   const isWflFusion = row.engineName === "6/6 Jackpot-Fusion (10)";
                   const isWflSniper = row.engineName === "6/6 Direct Sniper (15)";
@@ -680,6 +692,8 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                           ? "bg-emerald-500/10 hover:bg-emerald-500/15"
                           : isWflSniper
                           ? "bg-amber-500/10 hover:bg-amber-500/15"
+                          : isV4ForRrf
+                          ? "bg-teal-500/15 hover:bg-teal-500/20"
                           : isRrf6
                           ? "bg-cyan-500/10 hover:bg-cyan-500/15"
                           : isTriV3
@@ -748,6 +762,11 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                         {isWflSniper && (
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold uppercase">
                             376k Sniper
+                          </span>
+                        )}
+                        {isV4ForRrf && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-teal-500/25 border border-teal-400/50 text-teal-200 text-[10px] font-bold uppercase">
+                            V4 Fusion
                           </span>
                         )}
                         {isRrf6 && (
@@ -932,10 +951,30 @@ export default function CrossEngineConsensusPanel({ game }: CrossEngineConsensus
                 key={eng.engineKey}
                 className="p-3.5 rounded-xl bg-slate-900/75 border border-white/[0.07] space-y-2"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-xs font-bold uppercase tracking-wider ${theme.accentText}`}>
-                    {eng.engineName}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-bold uppercase tracking-wider ${theme.accentText}`}>
+                      {eng.engineName}
+                    </span>
+                    {eng.liveWeight !== undefined && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold ${
+                          eng.liveWeight >= 1.15
+                            ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+                            : eng.liveWeight <= 0.75
+                            ? "bg-rose-500/15 border-rose-400/35 text-rose-200"
+                            : "bg-slate-800 border-slate-700 text-slate-300"
+                        }`}
+                        title={
+                          eng.livePaybackPct !== undefined
+                            ? `Causal Empirical Bayes live vote weight (${eng.livePaybackPct.toFixed(1)}% historical graded payback)`
+                            : "Neutral prior vote weight (1.00x)"
+                        }
+                      >
+                        {eng.liveWeight.toFixed(2)}x wt
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs text-slate-400">{eng.primaryLabel}</span>
                 </div>
                 <div className="space-y-1">
