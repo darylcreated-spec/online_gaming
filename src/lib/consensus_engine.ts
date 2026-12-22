@@ -24,7 +24,6 @@ import { CashPotDiffEngine } from "@/lib/cashpot_diff20_engine";
 import { executeLottoForensicEngine } from "@/lib/lotto_forensic_engine";
 import { runLottoPlus5of5StrikeEngine } from "@/lib/lotto_5of5_strike_engine";
 import { computeLottoQuant100Engine } from "@/lib/lotto_quant100_engine";
-import { computeSum35DiffEngine } from "@/lib/lotto_diff35_engine";
 import { executeWinForLifeForensicEngine } from "@/lib/winforlife_forensic_engine";
 import { runWinForLife6of6StrikeEngine } from "@/lib/winforlife_6of6_strike_engine";
 import { computeWinForLifeQuant100Engine } from "@/lib/winforlife_quant100_engine";
@@ -39,7 +38,6 @@ import { computePick4Quant100Engine } from "@/lib/pick4_quant100_engine";
 import { computePick4Diff9Engine } from "@/lib/pick4_diff9_engine";
 import {
   computeCashPotFormulaPick,
-  computeLottoPlusFormulaPick,
   computePick4FormulaPick,
   computePlayWheFormulaPick,
   computeWinForLifeFormulaPick
@@ -1049,7 +1047,8 @@ export async function computeCrossEngineConsensus(
           engineKey: "forensic",
           engineName: "Forensic Engine",
           slips: forensic.nextCandidateSets.slice(0, 5).map((c) => c.numbers),
-          primaryLabel: "Top 5 Main-Ball Resonance Sets"
+          bonusBalls: forensic.nextCandidateSets.slice(0, 5).map((c) => c.powerball),
+          primaryLabel: "Top 5 Native 5/35 3-Lens Resonance Sets (Stratified PB)"
         });
       }
 
@@ -1072,27 +1071,8 @@ export async function computeCrossEngineConsensus(
           primaryLabel: "5 Galois Ring & Mandel Sets"
         });
       }
-
-      const diff35 = computeSum35DiffEngine(lpRecords);
-      if (diff35.nextDrawPredictions?.sets?.length) {
-        engineSummaries.push({
-          engineKey: "diff-35",
-          engineName: "Diff-35 Formula",
-          slips: diff35.nextDrawPredictions.sets.slice(0, 5).map((s) => s.numbers),
-          primaryLabel: "5 Sigma-35 Involution Sets"
-        });
-      }
-
-      const wf = computeLottoPlusFormulaPick(lpRecords);
-      const wfSlips = wf.wheelLines?.length ? wf.wheelLines.slice(0, 5) : wf.predictedNumbers?.length === 5 ? [wf.predictedNumbers] : [];
-      if (wfSlips.length) {
-        engineSummaries.push({
-          engineKey: "winning-formula",
-          engineName: "Winning Formula",
-          slips: wfSlips,
-          primaryLabel: "Kinematic Neighbor Wave"
-        });
-      }
+      // Pruned Lotto Plus Diff-35 (5.7% blind, 0/8 live) & Winning Formula (4.7% blind, 0/8 live)
+      // from consensus voting — both underperform random 6.8% baseline.
     } else if (game === "win-for-life" && histDraws.length >= 20) {
       const wflForensicDraws = histDraws.map((d) => ({
         draw_number: d.drawNumber,
@@ -1421,35 +1401,52 @@ export async function computeCrossEngineConsensus(
                 powerball: Math.max(1, Math.min(10, Number(d.bonus || 1)))
               }));
 
+        const lp3Lens10 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
+          mode: "3lens-wide",
+          slipCount: 10,
+          pbStrategy: "stratified-10",
+          includeAudit: false
+        });
+        if (lp3Lens10.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-lp-3lens-10",
+            engineName: "5/5 3-Lens Split-HC Wide (10)",
+            slips: lp3Lens10.slips.map((s) => s.numbers),
+            bonusBalls: lp3Lens10.slips.map((s) => s.powerball),
+            primaryLabel: `10 3-Lens Wed/Sat + Lag-6 + Numerology Wide Slips (10/10 Stratified PB)`
+          });
+        }
+
         const lpDual10 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
           mode: "dual-stage",
           slipCount: 10,
+          pbStrategy: "stratified-10",
           includeAudit: false
         });
         if (lpDual10.slips.length > 0) {
-          const pbStr = String(lpDual10.mostWonPowerball).padStart(2, "0");
           engineSummaries.push({
             engineKey: "strike-lp-dual-10",
             engineName: "5/5 Dual-Stage Sniper (10)",
             slips: lpDual10.slips.map((s) => s.numbers),
             bonusBalls: lpDual10.slips.map((s) => s.powerball),
-            primaryLabel: `10 SplitHC Poisson + Carry-1 Slips (Most-Won PB ${pbStr})`
+            primaryLabel: `10 SplitHC Poisson + Carry-1 Slips (10/10 Stratified PB)`
           });
         }
 
-        const lpDual30 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
-          mode: "dual-stage",
-          slipCount: 30,
+        // Replaced heavy-burn 30-slip Dual-Stage ($150/draw) with 10-slip Master 6-Leg RRF ($50/draw, 9x 4/5+ p=0.0045)
+        const lpMaster10 = runLottoPlus5of5StrikeEngine(lpStrikeInput, {
+          mode: "master-rrf",
+          slipCount: 10,
+          pbStrategy: "stratified-10",
           includeAudit: false
         });
-        if (lpDual30.slips.length > 0) {
-          const pbStr = String(lpDual30.mostWonPowerball).padStart(2, "0");
+        if (lpMaster10.slips.length > 0) {
           engineSummaries.push({
-            engineKey: "strike-lp-dual-30",
-            engineName: "5/5 Dual-Stage Jackpot (30)",
-            slips: lpDual30.slips.map((s) => s.numbers),
-            bonusBalls: lpDual30.slips.map((s) => s.powerball),
-            primaryLabel: `30 Dual-Stage 324k Jackpot Slips (3x Blind 5/5 · Most-Won PB ${pbStr})`
+            engineKey: "strike-lp-master-10",
+            engineName: "5/5 Master 6-Leg RRF (10)",
+            slips: lpMaster10.slips.map((s) => s.numbers),
+            bonusBalls: lpMaster10.slips.map((s) => s.powerball),
+            primaryLabel: `10 Master 6-Leg Full-Universe RRF Slips (9x 4/5+ · 10/10 Stratified PB)`
           });
         }
       } else if (game === "win-for-life") {

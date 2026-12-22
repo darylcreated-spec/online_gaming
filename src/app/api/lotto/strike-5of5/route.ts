@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import {
   LottoStrikeDrawInput,
   LottoStrikeMode,
+  LottoStrikePbStrategy,
   LottoStrikeSlipTier,
   runLottoPlus5of5StrikeEngine
 } from "@/lib/lotto_5of5_strike_engine";
@@ -46,12 +47,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const modeParam = searchParams.get("mode");
     const mode: LottoStrikeMode =
+      modeParam === "3lens-wide" ||
       modeParam === "dual-stage" ||
       modeParam === "split-poisson" ||
       modeParam === "master-rrf" ||
       modeParam === "genetic-mw"
         ? modeParam
-        : "dual-stage";
+        : "3lens-wide";
+
+    const pbParam = searchParams.get("pbStrategy");
+    const pbStrategy: LottoStrikePbStrategy =
+      pbParam === "most-won" ? "most-won" : "stratified-10";
 
     const slipsParam = Number(searchParams.get("slips") || 10);
     const slipCount: LottoStrikeSlipTier =
@@ -65,6 +71,7 @@ export async function GET(request: NextRequest) {
     const data = runLottoPlus5of5StrikeEngine(draws, {
       mode,
       slipCount,
+      pbStrategy,
       includeAudit
     });
 

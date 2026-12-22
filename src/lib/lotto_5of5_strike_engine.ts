@@ -37,10 +37,13 @@
  */
 
 export type LottoStrikeMode =
+  | "3lens-wide"
   | "dual-stage"
   | "split-poisson"
   | "master-rrf"
   | "genetic-mw";
+
+export type LottoStrikePbStrategy = "stratified-10" | "most-won";
 
 export type LottoStrikeSlipTier = 10 | 15 | 20 | 30 | 40;
 
@@ -68,6 +71,8 @@ export interface LottoStrikeBallRank {
 }
 
 export type LottoStrikeRegime =
+  | "THREELENS_3H2D_WIDE"
+  | "THREELENS_4H1D_WIDE"
   | "SPLITHC_3H2D_RRF"
   | "CARRY1_4H1D_SNIPER"
   | "SPLITHC_POISSON_MARKOV"
@@ -124,6 +129,13 @@ export interface LottoStrikeHorizonSummary {
   ex5WithMostWonPbPaybackPct: number;
   inc5PurePaybackPct: number;
   inc5WithMostWonPbPaybackPct: number;
+  ex5StratPbPaybackPct: number;
+  inc5StratPbPaybackPct: number;
+  ex5ActivePbPaybackPct: number;
+  inc5ActivePbPaybackPct: number;
+  stratPbAnyWinPct: number;
+  mostWonPbAnyWinPct: number;
+  activePbAnyWinPct: number;
   pValue4Plus: number;
   pValue5: number;
 }
@@ -163,6 +175,7 @@ export interface Lotto5of5StrikeOutput {
   engineVersion: string;
   mode: LottoStrikeMode;
   modeLabel: string;
+  pbStrategy: LottoStrikePbStrategy;
   slipCount: LottoStrikeSlipTier;
   totalDrawsInDb: number;
   pure35DrawsCount: number;
@@ -477,6 +490,23 @@ interface TaggedSlip {
   regimeLabel: string;
 }
 
+const PRIMES_35 = new Uint8Array(36);
+[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31].forEach((p) => {
+  PRIMES_35[p] = 1;
+});
+const LD_AVAIL_35 = new Int32Array(10);
+for (let b = 1; b <= 35; b++) LD_AVAIL_35[b % 10]++;
+
+function maxRunLen5(a: number, b: number, c: number, d: number, e: number): number {
+  let best = 1;
+  let cur = 1;
+  if (b === a + 1) { cur++; if (cur > best) best = cur; } else cur = 1;
+  if (c === b + 1) { cur++; if (cur > best) best = cur; } else cur = 1;
+  if (d === c + 1) { cur++; if (cur > best) best = cur; } else cur = 1;
+  if (e === d + 1) { cur++; if (cur > best) best = cur; }
+  return best;
+}
+
 interface CausalState {
   draws: InternalDraw[];
   dnToIdx: Map<number, number>;
@@ -485,6 +515,7 @@ interface CausalState {
   mwEwma80: Float64Array;
   mwEwma120: Float64Array;
   mwDow: [Float64Array, Float64Array];
+  ldCnt: Float64Array;
   pbAll: Int32Array;
   lastSeen: Int32Array;
   pairCnt: Float64Array;
@@ -517,6 +548,7 @@ function createCausalState(draws: InternalDraw[]): CausalState {
     mwEwma80: new Float64Array(36),
     mwEwma120: new Float64Array(36),
     mwDow: [new Float64Array(36), new Float64Array(36)],
+    ldCnt: new Float64Array(10),
     pbAll: new Int32Array(11),
     lastSeen: new Int32Array(36).fill(-1),
     pairCnt: new Float64Array(36 * 36),
@@ -558,6 +590,7 @@ function advanceCausalState(st: CausalState, t: number, trackHeavy: boolean): vo
     if (trackHeavy) st.mwEwma120[b] += 1;
     if (dt.isPure35 && dt.drawNumber > 944) st.mwPure[b]++;
     st.mwDow[dowSlot][b]++;
+    st.ldCnt[b % 10]++;
     st.lastSeen[b] = t;
   }
   if (dt.pb >= 1 && dt.pb <= 10) st.pbAll[dt.pb]++;
@@ -617,6 +650,7 @@ function advanceCausalState(st: CausalState, t: number, trackHeavy: boolean): vo
 interface StepPrediction {
   slips: TaggedSlip[];
   mostWonPb: number;
+  pbRankOrder: number[];
   hotCore15: number[];
   coldPool11: number[];
   zHotMk: Float64Array;
@@ -637,14 +671,222 @@ function predictStep(
   const allDraws = st.draws;
   const dowSlot: 0 | 1 = targetDow === 6 ? 1 : 0;
 
-  // Strictly causal Most-Won Powerball up to t-1 (default 2 on early tie)
-  let mostWonPb = 2;
-  let bestPbCnt = -1;
-  for (let p = 1; p <= 10; p++) {
-    if (st.pbAll[p] > bestPbCnt) {
-      bestPbCnt = st.pbAll[p];
-      mostWonPb = p;
+  // Strictly causal Powerball frequency ranking up to t-1 (PB 02 tie-break preferred when all zero)
+  const pbRankOrder = Array.from({ length: 10 }, (_, i) => i + 1).sort(
+    (a, b) => st.pbAll[b] - st.pbAll[a] || (a === 2 ? -1 : b === 2 ? 1 : a - b)
+  );
+  const mostWonPb = pbRankOrder[0] ?? 2;
+
+  // Fast, strictly causal 3-Lens Split-HC Wide Covering Wheel mode (ZERO overfit lags, ov <= 2)
+  if (mode === "3lens-wide") {
+    const zAll = normZ(st.mwAll);
+    const zDow = normZ(st.mwDow[dowSlot]);
+    const zEw = normZ(st.mwEwma80);
+    const ldPer = new Float64Array(36);
+    for (let b = 1; b <= 35; b++) ldPer[b] = st.ldCnt[b % 10] / LD_AVAIL_35[b % 10];
+    const zLd = normZ(ldPer);
+
+    const lagV = new Float64Array(36);
+    const inPrev1 = new Uint8Array(36);
+    const inPrev6 = new Uint8Array(36);
+    const p1Idx = st.dnToIdx.get(targetDn - 1);
+    if (p1Idx !== undefined && p1Idx < t) {
+      for (const x of allDraws[p1Idx].nums) {
+        if (x <= 35) {
+          lagV[x] += 1.1;
+          inPrev1[x] = 1;
+        }
+      }
     }
+    const p6Idx = st.dnToIdx.get(targetDn - 6);
+    if (p6Idx !== undefined && p6Idx < t) {
+      for (const x of allDraws[p6Idx].nums) {
+        if (x <= 35) {
+          lagV[x] += 1.8;
+          inPrev6[x] = 1;
+        }
+      }
+    }
+    const p25Idx = st.dnToIdx.get(targetDn - 25);
+    if (p25Idx !== undefined && p25Idx < t) {
+      for (const x of allDraws[p25Idx].nums) {
+        if (x <= 35) lagV[x] -= 1.1;
+      }
+    }
+    const zLag = normZ(lagV);
+
+    const drRaw = new Float64Array(36);
+    const pois = new Float64Array(36);
+    for (let b = 1; b <= 35; b++) {
+      drRaw[b] = st.lastSeen[b] >= 0 ? Math.min(25, t - st.lastSeen[b]) : 10;
+      pois[b] = ((st.mwAll[b] + 2) / (t + 14)) * drRaw[b];
+    }
+    const zPois = normZ(pois);
+
+    const hotSc = new Float64Array(36);
+    const coldSc = new Float64Array(36);
+    for (let b = 1; b <= 35; b++) {
+      const base = 1.4 * zDow[b] + 0.95 * zAll[b] + 0.65 * zLd[b] + (PRIMES_35[b] ? 0.35 : 0);
+      hotSc[b] = base + 1.25 * zLag[b] + 0.55 * zEw[b];
+      coldSc[b] = base + 1.35 * zPois[b];
+    }
+
+    const allHotSorted = Array.from({ length: 35 }, (_, i) => i + 1)
+      .filter((b) => drRaw[b] < 8)
+      .sort((a, b) => hotSc[b] - hotSc[a] || a - b);
+    const allColdSorted = Array.from({ length: 35 }, (_, i) => i + 1)
+      .filter((b) => drRaw[b] >= 8)
+      .sort((a, b) => coldSc[b] - coldSc[a] || a - b);
+
+    const hotCore15 = allHotSorted.slice(0, 15);
+    const coldPool11 = allColdSorted.slice(0, 11);
+    const hotPool = allHotSorted.slice(0, 12);
+    const coldPool = allColdSorted.slice(0, 9);
+
+    interface Cand3L {
+      idx: number;
+      score: number;
+      balanced: boolean;
+      regime: LottoStrikeRegime;
+      regimeLabel: string;
+    }
+
+    const evalCand = (
+      v0: number,
+      v1: number,
+      v2: number,
+      v3: number,
+      v4: number,
+      rawScore: number,
+      is32: boolean,
+      out: Cand3L[]
+    ) => {
+      const ci = sort5AndIndex(v0, v1, v2, v3, v4);
+      const a = C0[ci], b = C1[ci], c = C2[ci], d = C3[ci], e = C4[ci];
+      const sum = a + b + c + d + e;
+      if (sum < 62 || sum > 118) return;
+      if (maxRunLen5(a, b, c, d, e) >= 3) return;
+      const odd = (a & 1) + (b & 1) + (c & 1) + (d & 1) + (e & 1);
+      if (odd === 0 || odd === 5) return;
+      const pr = PRIMES_35[a] + PRIMES_35[b] + PRIMES_35[c] + PRIMES_35[d] + PRIMES_35[e];
+      const endMask =
+        (1 << (a % 10)) | (1 << (b % 10)) | (1 << (c % 10)) | (1 << (d % 10)) | (1 << (e % 10));
+      let distinctEnds = 0;
+      for (let m = endMask; m; m &= m - 1) distinctEnds++;
+      const balanced = odd === 2 || odd === 3;
+      const s =
+        rawScore +
+        (balanced ? 0.5 : 0) +
+        (pr >= 1 && pr <= 3 ? 0.35 : 0) +
+        (distinctEnds <= 4 ? 0.15 : 0);
+      out.push({
+        idx: ci,
+        score: s,
+        balanced,
+        regime: is32 ? "THREELENS_3H2D_WIDE" : "THREELENS_4H1D_WIDE",
+        regimeLabel: is32 ? "3-Lens 3H+2D Wide" : "3-Lens 4H+1D Wide"
+      });
+    };
+
+    const c32: Cand3L[] = [];
+    for (let i = 0; i < hotPool.length - 2; i++) {
+      const hi = hotPool[i];
+      for (let j = i + 1; j < hotPool.length - 1; j++) {
+        const hj = hotPool[j];
+        for (let k = j + 1; k < hotPool.length; k++) {
+          const hk = hotPool[k];
+          const hs = hotSc[hi] + hotSc[hj] + hotSc[hk];
+          for (let u = 0; u < coldPool.length - 1; u++) {
+            const cu = coldPool[u];
+            for (let v = u + 1; v < coldPool.length; v++) {
+              const cv = coldPool[v];
+              evalCand(hi, hj, hk, cu, cv, hs + coldSc[cu] + coldSc[cv], true, c32);
+            }
+          }
+        }
+      }
+    }
+    c32.sort((x, y) => y.score - x.score || x.idx - y.idx);
+
+    const c41: Cand3L[] = [];
+    for (let i = 0; i < hotPool.length - 3; i++) {
+      const hi = hotPool[i];
+      for (let j = i + 1; j < hotPool.length - 2; j++) {
+        const hj = hotPool[j];
+        for (let k = j + 1; k < hotPool.length - 1; k++) {
+          const hk = hotPool[k];
+          for (let l = k + 1; l < hotPool.length; l++) {
+            const hl = hotPool[l];
+            const hs = hotSc[hi] + hotSc[hj] + hotSc[hk] + hotSc[hl];
+            for (let u = 0; u < coldPool.length; u++) {
+              const cu = coldPool[u];
+              evalCand(hi, hj, hk, hl, cu, hs + coldSc[cu], false, c41);
+            }
+          }
+        }
+      }
+    }
+    c41.sort((x, y) => y.score - x.score || x.idx - y.idx);
+
+    const picked: TaggedSlip[] = [];
+    const pickedIdxSet = new Set<number>();
+    const pickFrom = (list: Cand3L[], wantBal: boolean | null, limit: number, maxOv: number) => {
+      for (let i = 0; i < list.length && picked.length < limit; i++) {
+        const c = list[i];
+        if (pickedIdxSet.has(c.idx)) continue;
+        if (wantBal !== null && c.balanced !== wantBal) continue;
+        const cLo = CMLO[c.idx];
+        const cHi = CMHI[c.idx];
+        let ok = true;
+        for (let p = 0; p < picked.length; p++) {
+          const pi = picked[p].idx;
+          if (popOv(cLo, cHi, CMLO[pi], CMHI[pi]) > maxOv) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          pickedIdxSet.add(c.idx);
+          picked.push({
+            idx: c.idx,
+            score: c.score,
+            regime: c.regime,
+            regimeLabel: c.regimeLabel
+          });
+        }
+      }
+    };
+
+    const n32Bal = Math.round(slipCount * 0.4);
+    const n32Asym = Math.round(slipCount * 0.2);
+    const n41Bal = Math.round(slipCount * 0.3);
+    pickFrom(c32, true, n32Bal, 2);
+    pickFrom(c32, false, n32Bal + n32Asym, 2);
+    pickFrom(c41, true, n32Bal + n32Asym + n41Bal, 2);
+    pickFrom(c41, false, slipCount, 2);
+    pickFrom(c32, null, slipCount, 2);
+    pickFrom(c41, null, slipCount, 2);
+    // For larger tiers (20/30/40 slips), gracefully relax overlap from 2 -> 3 -> 4
+    if (picked.length < slipCount) {
+      pickFrom(c32, null, Math.round(slipCount * 0.6), 3);
+      pickFrom(c41, null, slipCount, 3);
+      pickFrom(c32, null, slipCount, 3);
+      pickFrom(c41, null, slipCount, 4);
+      pickFrom(c32, null, slipCount, 4);
+    }
+
+    return {
+      slips: picked,
+      mostWonPb,
+      pbRankOrder,
+      hotCore15,
+      coldPool11,
+      zHotMk: hotSc,
+      zColdMk: coldSc,
+      drRaw,
+      inPrev1,
+      inPrev6
+    };
   }
 
   const w10 = new Float64Array(36);
@@ -1282,6 +1524,7 @@ function predictStep(
   return {
     slips,
     mostWonPb,
+    pbRankOrder,
     hotCore15,
     coldPool11,
     zHotMk,
@@ -1296,6 +1539,7 @@ function predictStep(
 const LOTTO_STRIKE_CACHE = new Map<string, Lotto5of5StrikeOutput>();
 
 const MODE_LABELS: Record<LottoStrikeMode, string> = {
+  "3lens-wide": "3-Lens Split-HC Wide Wheel (Wed/Sat + Lag-6 + Numerology, ov <= 2)",
   "dual-stage": "Dual-Stage 5/5 Sniper (3H+2D RRF + 4H+1D Carry-1)",
   "split-poisson": "SplitHC 3H+2D Poisson Markov Sniper",
   "master-rrf": "Master 6-Leg Full-Universe RRF",
@@ -1307,19 +1551,21 @@ export function runLottoPlus5of5StrikeEngine(
   options?: {
     mode?: LottoStrikeMode;
     slipCount?: LottoStrikeSlipTier;
+    pbStrategy?: LottoStrikePbStrategy;
     includeAudit?: boolean;
   }
 ): Lotto5of5StrikeOutput {
   ensureComboTables();
 
-  const mode: LottoStrikeMode = options?.mode ?? "dual-stage";
+  const mode: LottoStrikeMode = options?.mode ?? "3lens-wide";
   const slipCount: LottoStrikeSlipTier = options?.slipCount ?? 10;
+  const pbStrategy: LottoStrikePbStrategy = options?.pbStrategy ?? "stratified-10";
   const includeAudit = options?.includeAudit !== false;
 
   const sortedRaw = [...rawDraws].sort((a, b) => a.drawNumber - b.drawNumber);
   const N = sortedRaw.length;
   const latestRaw = N > 0 ? sortedRaw[N - 1] : null;
-  const cacheKey = `${latestRaw?.drawNumber ?? 0}_${N}_${mode}_${slipCount}_${includeAudit ? 1 : 0}`;
+  const cacheKey = `${latestRaw?.drawNumber ?? 0}_${N}_${mode}_${slipCount}_${pbStrategy}_${includeAudit ? 1 : 0}`;
   const cached = LOTTO_STRIKE_CACHE.get(cacheKey);
   if (cached) return cached;
 
@@ -1388,6 +1634,10 @@ export function runLottoPlus5of5StrikeEngine(
     pbEx5: number;
     pureInc5: number;
     pbInc5: number;
+    stratEx5: number;
+    stratInc5: number;
+    stratWonDraw: boolean;
+    mwWonDraw: boolean;
     cost: number;
     hotCoreCaptured: number;
   }
@@ -1400,7 +1650,7 @@ export function runLottoPlus5of5StrikeEngine(
     const dt = draws[t];
     if (includeAudit && t >= pure35Start && dt.isPure35) {
       const pred = predictStep(st, t, dt.drawNumber, dt.dow, mode, slipCount);
-      const pbHit = dt.pb === pred.mostWonPb;
+      const mwPbHit = dt.pb === pred.mostWonPb;
       const tLo = dt.maskLo;
       const tHi = dt.maskHi;
 
@@ -1414,12 +1664,19 @@ export function runLottoPlus5of5StrikeEngine(
       let pbEx5 = 0;
       let pureInc5 = 0;
       let pbInc5 = 0;
+      let stratEx5 = 0;
+      let stratInc5 = 0;
 
       for (let s = 0; s < pred.slips.length; s++) {
         const sl = pred.slips[s];
         const ci = sl.idx;
         const ov = popOv(tLo, tHi, CMLO[ci], CMHI[ci]);
         const slNums = [C0[ci], C1[ci], C2[ci], C3[ci], C4[ci]];
+        const stratPb = pred.pbRankOrder[s % 10] ?? pred.mostWonPb;
+        const stratPbHit = dt.pb === stratPb;
+        const activePb = pbStrategy === "stratified-10" ? stratPb : pred.mostWonPb;
+        const activePbHit = pbStrategy === "stratified-10" ? stratPbHit : mwPbHit;
+
         if (ov > bestMatch) {
           bestMatch = ov;
           bestSlipIndex = s + 1;
@@ -1439,8 +1696,8 @@ export function runLottoPlus5of5StrikeEngine(
             slipNumbers: slNums,
             actualNumbers: dt.nums,
             actualPowerball: dt.pb,
-            attachedPowerball: pred.mostWonPb,
-            powerballMatched: pbHit,
+            attachedPowerball: activePb,
+            powerballMatched: activePbHit,
             regime: sl.regime,
             regimeLabel: sl.regimeLabel
           });
@@ -1457,16 +1714,18 @@ export function runLottoPlus5of5StrikeEngine(
             slipNumbers: slNums,
             actualNumbers: dt.nums,
             actualPowerball: dt.pb,
-            attachedPowerball: pred.mostWonPb,
-            powerballMatched: pbHit,
+            attachedPowerball: activePb,
+            powerballMatched: activePbHit,
             regime: sl.regime,
             regimeLabel: sl.regimeLabel
           });
         }
         pureEx5 += slipPayout(ov, false, false);
-        pbEx5 += slipPayout(ov, pbHit, false);
+        pbEx5 += slipPayout(ov, mwPbHit, false);
         pureInc5 += slipPayout(ov, false, true);
-        pbInc5 += slipPayout(ov, pbHit, true);
+        pbInc5 += slipPayout(ov, mwPbHit, true);
+        stratEx5 += slipPayout(ov, stratPbHit, false);
+        stratInc5 += slipPayout(ov, stratPbHit, true);
       }
 
       // 3-Draw Advance Play Hold check (t, t+1, t+2)
@@ -1480,6 +1739,10 @@ export function runLottoPlus5of5StrikeEngine(
             const ci = pred.slips[s].idx;
             if (popOv(fLo, fHi, CMLO[ci], CMHI[ci]) === 5) {
               hold3Hit5 = true;
+              const holdPb =
+                pbStrategy === "stratified-10"
+                  ? pred.pbRankOrder[s % 10] ?? pred.mostWonPb
+                  : pred.mostWonPb;
               verifiable5of5Hits.push({
                 drawNumber: draws[t + h].drawNumber,
                 drawDate: draws[t + h].drawDate,
@@ -1491,8 +1754,8 @@ export function runLottoPlus5of5StrikeEngine(
                 slipNumbers: [C0[ci], C1[ci], C2[ci], C3[ci], C4[ci]],
                 actualNumbers: draws[t + h].nums,
                 actualPowerball: draws[t + h].pb,
-                attachedPowerball: pred.mostWonPb,
-                powerballMatched: draws[t + h].pb === pred.mostWonPb,
+                attachedPowerball: holdPb,
+                powerballMatched: draws[t + h].pb === holdPb,
                 regime: pred.slips[s].regime,
                 regimeLabel: `${pred.slips[s].regimeLabel} (+${h} Hold)`
               });
@@ -1513,7 +1776,7 @@ export function runLottoPlus5of5StrikeEngine(
         drawDate: dt.drawDate,
         actualNums: dt.nums,
         actualPb: dt.pb,
-        attachedPb: pred.mostWonPb,
+        attachedPb: pbStrategy === "stratified-10" ? (pred.pbRankOrder[(bestSlipIndex - 1) % 10] ?? pred.mostWonPb) : pred.mostWonPb,
         bestMatch,
         bestSlipIndex,
         bestSlipNums,
@@ -1525,6 +1788,10 @@ export function runLottoPlus5of5StrikeEngine(
         pbEx5,
         pureInc5,
         pbInc5,
+        stratEx5,
+        stratInc5,
+        stratWonDraw: stratInc5 > 0,
+        mwWonDraw: pbInc5 > 0,
         cost: pred.slips.length * 5,
         hotCoreCaptured
       });
@@ -1621,8 +1888,9 @@ export function runLottoPlus5of5StrikeEngine(
     };
   }).sort((a, b) => b.splitScore - a.splitScore || a.number - b.number);
 
-  // Format Playable Slip Cards (attaching Most-Won Powerball after 5-ball optimization)
+  // Format Playable Slip Cards (attaching Stratified 10/10 or Most-Won Powerball after 5-ball optimization)
   const lastDrawNums = new Set(latestDraw?.nums ?? []);
+  const livePbRank = livePred?.pbRankOrder ?? powerballDistribution.map((x) => x.ball);
   const slips: LottoStrikeSlipCard[] = (livePred?.slips ?? []).map((sl, idx) => {
     const nums = [C0[sl.idx], C1[sl.idx], C2[sl.idx], C3[sl.idx], C4[sl.idx]];
     const sum = nums[0] + nums[1] + nums[2] + nums[3] + nums[4];
@@ -1631,10 +1899,14 @@ export function runLottoPlus5of5StrikeEngine(
     const carryoverBalls = nums.filter((n) => lastDrawNums.has(n));
     const overdueBalls = livePred ? nums.filter((n) => livePred.drRaw[n] >= 8) : [];
     const mostWonHits = nums.filter((n) => top10MwSet.has(n)).length;
+    const slipPb =
+      pbStrategy === "stratified-10"
+        ? livePbRank[idx % 10] ?? mostWonPowerball
+        : mostWonPowerball;
     return {
       index: idx + 1,
       numbers: nums,
-      powerball: mostWonPowerball,
+      powerball: slipPb,
       sum,
       oddCount,
       lowCount,
@@ -1660,7 +1932,7 @@ export function runLottoPlus5of5StrikeEngine(
     sumMw += s.mostWonHits;
     sumOv += s.overdueCount;
     sumCo += s.carryoverCount;
-    if (s.regime === "CARRY1_4H1D_SNIPER") stage2Count++;
+    if (s.regime === "CARRY1_4H1D_SNIPER" || s.regime === "THREELENS_4H1D_WIDE") stage2Count++;
     else stage1Count++;
   }
   const slipDenom = Math.max(1, slips.length);
@@ -1674,7 +1946,7 @@ export function runLottoPlus5of5StrikeEngine(
     const buildHorizon = (label: string, subset: EvalRecord[]): LottoStrikeHorizonSummary => {
       const m = Math.max(1, subset.length);
       let h3 = 0, h4 = 0, h5 = 0, w4s = 0, w5s = 0, hold3_5 = 0;
-      let pureEx5 = 0, pbEx5 = 0, pureInc5 = 0, pbInc5 = 0, cost = 0;
+      let pureEx5 = 0, pbEx5 = 0, pureInc5 = 0, pbInc5 = 0, stratEx5 = 0, stratInc5 = 0, stratWins = 0, mwWins = 0, cost = 0;
       for (const r of subset) {
         if (r.bestMatch >= 3) h3++;
         if (r.bestMatch >= 4) h4++;
@@ -1686,9 +1958,19 @@ export function runLottoPlus5of5StrikeEngine(
         pbEx5 += r.pbEx5;
         pureInc5 += r.pureInc5;
         pbInc5 += r.pbInc5;
+        stratEx5 += r.stratEx5;
+        stratInc5 += r.stratInc5;
+        if (r.stratWonDraw) stratWins++;
+        if (r.mwWonDraw) mwWins++;
         cost += r.cost;
       }
       const cDen = Math.max(1, cost);
+      const ex5MwPct = Math.round((pbEx5 / cDen) * 1000) / 10;
+      const inc5MwPct = Math.round((pbInc5 / cDen) * 1000) / 10;
+      const ex5StratPct = Math.round((stratEx5 / cDen) * 1000) / 10;
+      const inc5StratPct = Math.round((stratInc5 / cDen) * 1000) / 10;
+      const stratAnyPct = Math.round((stratWins / m) * 1000) / 10;
+      const mwAnyPct = Math.round((mwWins / m) * 1000) / 10;
       return {
         label,
         drawsEvaluated: subset.length,
@@ -1702,9 +1984,16 @@ export function runLottoPlus5of5StrikeEngine(
         totalWinning5Slips: w5s,
         hold3Draw5Count: hold3_5,
         ex5PurePaybackPct: Math.round((pureEx5 / cDen) * 1000) / 10,
-        ex5WithMostWonPbPaybackPct: Math.round((pbEx5 / cDen) * 1000) / 10,
+        ex5WithMostWonPbPaybackPct: ex5MwPct,
         inc5PurePaybackPct: Math.round((pureInc5 / cDen) * 1000) / 10,
-        inc5WithMostWonPbPaybackPct: Math.round((pbInc5 / cDen) * 1000) / 10,
+        inc5WithMostWonPbPaybackPct: inc5MwPct,
+        ex5StratPbPaybackPct: ex5StratPct,
+        inc5StratPbPaybackPct: inc5StratPct,
+        ex5ActivePbPaybackPct: pbStrategy === "stratified-10" ? ex5StratPct : ex5MwPct,
+        inc5ActivePbPaybackPct: pbStrategy === "stratified-10" ? inc5StratPct : inc5MwPct,
+        stratPbAnyWinPct: stratAnyPct,
+        mostWonPbAnyWinPct: mwAnyPct,
+        activePbAnyWinPct: pbStrategy === "stratified-10" ? stratAnyPct : mwAnyPct,
         pValue4Plus: Math.round(binomPValue(subset.length, h4, p4Single) * 10000) / 10000,
         pValue5: Math.round(binomPValue(subset.length, h5, p5Single) * 100000) / 100000
       };
@@ -1761,9 +2050,10 @@ export function runLottoPlus5of5StrikeEngine(
 
   const output: Lotto5of5StrikeOutput = {
     game: "lotto-plus",
-    engineVersion: "Lotto Plus 5/5 Strike Engine v1 (SplitHC Poisson + Dual-Stage 324k)",
+    engineVersion: "Lotto Plus 5/5 Strike Engine v2 (3-Lens Split-HC Wide + Dual-Stage 324k)",
     mode,
     modeLabel: MODE_LABELS[mode],
+    pbStrategy,
     slipCount,
     totalDrawsInDb: N,
     pure35DrawsCount: pure35Count,

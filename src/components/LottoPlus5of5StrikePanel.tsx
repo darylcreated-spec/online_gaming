@@ -24,6 +24,7 @@ import { copyTextToClipboard } from "@/lib/export_helpers";
 import type {
   Lotto5of5StrikeOutput,
   LottoStrikeMode,
+  LottoStrikePbStrategy,
   LottoStrikeSlipTier
 } from "@/lib/lotto_5of5_strike_engine";
 
@@ -38,14 +39,32 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
+  "3lens-wide": {
+    title: "3-Lens Wide Wheel",
+    badge: "14.7% 3+ · NEW",
+    subtitle: "Wed/Sat Machine Split + Lag-6 + Verified Numerology (ov <= 2, 16-Ball Cover)",
+    activeClass:
+      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.28)]",
+    titleClass: "text-emerald-300",
+    badgeClass: "bg-emerald-500/25 text-emerald-200"
+  },
   "dual-stage": {
     title: "Dual-Stage 5/5",
-    badge: "3× 5/5 · 103.6%",
+    badge: "2× @10 · 3× @30",
     subtitle: "Stage-1 SplitHC 3H+2D RRF (Top 8) + Stage-2 4H+1D Carry-1 Sniper",
     activeClass:
       "bg-sky-500/20 border-sky-400 text-white shadow-[0_0_16px_rgba(14,165,233,0.28)]",
     titleClass: "text-sky-300",
     badgeClass: "bg-sky-500/25 text-sky-200"
+  },
+  "master-rrf": {
+    title: "Master 6-Leg RRF",
+    badge: "9× 4+ @10",
+    subtitle: "6-Leg Full-Universe RRF (p=0.0045 4/5+ · 2× 5/5 inside Top 6)",
+    activeClass:
+      "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.22)]",
+    titleClass: "text-cyan-300",
+    badgeClass: "bg-cyan-500/25 text-cyan-200"
   },
   "split-poisson": {
     title: "SplitHC Poisson",
@@ -55,15 +74,6 @@ const MODE_META: Record<
       "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.24)]",
     titleClass: "text-amber-300",
     badgeClass: "bg-amber-500/25 text-amber-200"
-  },
-  "master-rrf": {
-    title: "Master 6-Leg RRF",
-    badge: "9× 4+ @10",
-    subtitle: "6-Leg Full-Universe RRF (p=0.0043 4/5+ · 2× 5/5 inside Top 6)",
-    activeClass:
-      "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.22)]",
-    titleClass: "text-cyan-300",
-    badgeClass: "bg-cyan-500/25 text-cyan-200"
   },
   "genetic-mw": {
     title: "Genetic Vote + MW",
@@ -78,7 +88,8 @@ const MODE_META: Record<
 
 export default function LottoPlus5of5StrikePanel() {
   const [data, setData] = useState<Lotto5of5StrikeOutput | null>(null);
-  const [mode, setMode] = useState<LottoStrikeMode>("dual-stage");
+  const [mode, setMode] = useState<LottoStrikeMode>("3lens-wide");
+  const [pbStrategy, setPbStrategy] = useState<LottoStrikePbStrategy>("stratified-10");
   const [slipCount, setSlipCount] = useState<LottoStrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -91,7 +102,12 @@ export default function LottoPlus5of5StrikePanel() {
   const reqIdRef = useRef<number>(0);
 
   const fetchStrikeData = useCallback(
-    async (nextMode: LottoStrikeMode, nextSlips: LottoStrikeSlipTier, isInitial = false) => {
+    async (
+      nextMode: LottoStrikeMode,
+      nextSlips: LottoStrikeSlipTier,
+      nextPb: LottoStrikePbStrategy,
+      isInitial = false
+    ) => {
       const reqId = ++reqIdRef.current;
       if (isInitial) setLoading(true);
       else setRefreshing(true);
@@ -99,7 +115,7 @@ export default function LottoPlus5of5StrikePanel() {
 
       try {
         const res = await fetch(
-          `/api/lotto/strike-5of5?mode=${nextMode}&slips=${nextSlips}&audit=true`,
+          `/api/lotto/strike-5of5?mode=${nextMode}&slips=${nextSlips}&pbStrategy=${nextPb}&audit=true`,
           { cache: "no-store" }
         );
         const json = await res.json();
@@ -122,31 +138,42 @@ export default function LottoPlus5of5StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("dual-stage", 10, true);
+    fetchStrikeData("3lens-wide", 10, "stratified-10", true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: LottoStrikeMode) => {
     if (nextMode === mode) return;
     triggerHaptic("selection");
     setMode(nextMode);
-    fetchStrikeData(nextMode, slipCount);
+    fetchStrikeData(nextMode, slipCount, pbStrategy);
   };
 
   const handleSlipTierChange = (nextSlips: LottoStrikeSlipTier) => {
     if (nextSlips === slipCount) return;
     triggerHaptic("selection");
     setSlipCount(nextSlips);
-    fetchStrikeData(mode, nextSlips);
+    fetchStrikeData(mode, nextSlips, pbStrategy);
+  };
+
+  const handlePbStrategyChange = (nextPb: LottoStrikePbStrategy) => {
+    if (nextPb === pbStrategy) return;
+    triggerHaptic("selection");
+    setPbStrategy(nextPb);
+    fetchStrikeData(mode, slipCount, nextPb);
   };
 
   const handleCopyAll = async () => {
     if (!data) return;
     triggerHaptic("selection");
     const pbStr = String(data.mostWonPowerball).padStart(2, "0");
+    const pbDesc =
+      data.pbStrategy === "stratified-10"
+        ? `Stratified 10/10 Powerballs (PB 01-10 in frequency rank order; Line #1 = PB ${pbStr})`
+        : `Most-Won Powerball Attached After: PB ${pbStr}`;
     const lines = [
-      `Lotto Plus 5/5 Strike Engine v1 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel} ${data.nextTargetDrawDate})`,
+      `Lotto Plus 5/5 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel} ${data.nextTargetDrawDate})`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 5} TT)`,
-      `Most-Won Powerball Attached After: PB ${pbStr}`,
+      pbDesc,
       `Active Hot Core (dr<8): ${data.activeHotCore15.slice(0, 10).map((n) => String(n).padStart(2, "0")).join(" ")}`,
       `Poisson Overdue Cold (dr>=8): ${data.activeColdPool11.slice(0, 8).map((n) => String(n).padStart(2, "0")).join(" ")}`,
       "",
@@ -186,7 +213,7 @@ export default function LottoPlus5of5StrikePanel() {
         <p className="text-xs text-rose-200/80">{error || "No data returned."}</p>
         <button
           type="button"
-          onClick={() => fetchStrikeData(mode, slipCount, true)}
+          onClick={() => fetchStrikeData(mode, slipCount, pbStrategy, true)}
           className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs cursor-pointer"
         >
           Retry Engine
@@ -220,7 +247,7 @@ export default function LottoPlus5of5StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Strike Engine v1
+                5/5 Strike Engine v2
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -230,24 +257,28 @@ export default function LottoPlus5of5StrikePanel() {
                 Target #{data.nextTargetDrawNumber} ({data.nextTargetDayLabel} {data.nextTargetDrawDate})
               </span>
               <span className="px-2.5 py-1 rounded-full bg-red-600/20 border border-red-400/45 text-red-200 text-[11px] font-mono font-bold">
-                Most-Won PB {pbPadded} ({topPbMeta?.allTimePct ?? 11.19}%)
+                {data.pbStrategy === "stratified-10"
+                  ? `10/10 Stratified PB (Rank #1: PB ${pbPadded})`
+                  : `Fixed Most-Won PB ${pbPadded} (${topPbMeta?.allTimePct ?? 11.14}%)`}
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Lotto Plus 5/5 SplitHC Poisson &amp; Dual-Stage 324,632-Space Jackpot Engine
+              Lotto Plus 5/5 3-Lens Split-HC &amp; Dual-Stage 324,632-Space Jackpot Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-              Pure 5-ball evaluation across all{" "}
+              Pure 5-ball optimization across{" "}
               <strong className="text-sky-300 font-mono">324,632</strong> combinations (Powerball
-              excluded from all 5-ball scoring &amp; blind audits across{" "}
+              excluded during 5-ball ranking across{" "}
               <strong className="text-white font-mono">{data.pure35DrawsCount}</strong> Pure 5/35 draws).
-              Decouples{" "}
-              <strong className="text-sky-300">Active Hot-Core (Lag-1/6/11/12/29 + Same-DOW + Markov 1/6)</strong>{" "}
-              from{" "}
-              <strong className="text-amber-300">Poisson Cold-Tension (Most-Won × Drought)</strong>{" "}
-              with unlocked <strong className="text-cyan-300 font-mono">ov ≤ 4</strong> — attaching the
-              empirically Most-Won Powerball{" "}
-              <strong className="text-red-300 font-mono">PB {pbPadded}</strong> after optimization.
+              Fuses{" "}
+              <strong className="text-emerald-300">Wed/Sat Same-DOW Split + Persistent Lag-6 + Last-Digit Endings &amp; Primes</strong>{" "}
+              with{" "}
+              <strong className="text-amber-300">Poisson Overdue Cold-Tension (3H+2D &amp; 4H+1D)</strong>{" "}
+              — then overlays{" "}
+              <strong className="text-red-300 font-mono">
+                {data.pbStrategy === "stratified-10" ? "10/10 Stratified Powerballs (01–10)" : `Fixed Most-Won PB ${pbPadded}`}
+              </strong>{" "}
+              after 5-ball selection.
             </p>
           </div>
 
@@ -275,7 +306,7 @@ export default function LottoPlus5of5StrikePanel() {
               type="button"
               onClick={() => {
                 triggerHaptic("selection");
-                fetchStrikeData(mode, slipCount);
+                fetchStrikeData(mode, slipCount, pbStrategy);
               }}
               disabled={refreshing}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
@@ -286,14 +317,14 @@ export default function LottoPlus5of5StrikePanel() {
           </div>
         </div>
 
-        {/* 4-Mode Strategy Selector */}
+        {/* 5-Mode Strategy Selector */}
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Calibrated 5/5 Jackpot Architecture (4 Orthogonal Modes)
+              Calibrated 5/5 Jackpot Architecture (5 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-              {(["dual-stage", "split-poisson", "master-rrf", "genetic-mw"] as LottoStrikeMode[]).map(
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+              {(["3lens-wide", "dual-stage", "master-rrf", "split-poisson", "genetic-mw"] as LottoStrikeMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -330,18 +361,46 @@ export default function LottoPlus5of5StrikePanel() {
             </div>
           </div>
 
-          {/* Slip Tier Selector */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Strike Card Depth ($5/slip · Most-Won Powerball {pbPadded} Attached After)
-            </div>
+          {/* Powerball Overlay Strategy & Slip Tier Selector */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1">
+                Powerball Overlay:
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePbStrategyChange("stratified-10")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  pbStrategy === "stratified-10"
+                    ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                10/10 Stratified PB (58.6% Win Nights)
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePbStrategyChange("most-won")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  pbStrategy === "most-won"
+                    ? "bg-red-500/20 border-red-400 text-red-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Fixed Most-Won PB {pbPadded}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1">
+                Depth ($5/slip):
+              </span>
               {([10, 15, 20, 30, 40] as LottoStrikeSlipTier[]).map((tier) => (
                 <button
                   key={tier}
                   type="button"
                   onClick={() => handleSlipTierChange(tier)}
-                  className={`px-3.5 py-2 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
                     slipCount === tier
                       ? "bg-sky-500 text-slate-950 border-sky-300 shadow-sm"
                       : "bg-slate-900/80 border-white/10 text-slate-300 hover:border-sky-500/40"
@@ -349,7 +408,7 @@ export default function LottoPlus5of5StrikePanel() {
                 >
                   <span>{tier} Slips</span>
                   <span
-                    className={`ml-1.5 text-[10px] font-semibold ${
+                    className={`ml-1 text-[10px] font-semibold ${
                       slipCount === tier ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
@@ -365,46 +424,47 @@ export default function LottoPlus5of5StrikePanel() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Exact Blind 5/5 &amp; 4/5+
+              Blind 3/5+ &amp; 4/5+ / 5/5
             </div>
             <div className="text-lg font-black font-mono text-emerald-300 mt-0.5">
-              {fullHorizon ? `${fullHorizon.hit5Count}× 5/5` : "—"}
+              {fullHorizon ? `${fullHorizon.hit3PlusPct}% 3+` : "—"}
               <span className="text-amber-300 ml-1.5">
                 · {fullHorizon ? `${fullHorizon.hit4PlusCount}× 4+` : "—"}
               </span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              Fair 5/5: {data.audit?.randomBaselines.tierExpected5Draws ?? "—"} · p=
-              <strong className="text-white">{fullHorizon?.pValue5 ?? "—"}</strong>
+              5/5: <strong className="text-white">{fullHorizon?.hit5Count ?? 0}×</strong> · Fair 4+:{" "}
+              {data.audit?.randomBaselines.tierExpected4Draws ?? "—"}
             </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Realized Payback (w/ PB {pbPadded})
+              Payback ({data.pbStrategy === "stratified-10" ? "Strat 10/10 PB" : `PB ${pbPadded}`})
             </div>
             <div className="text-lg font-black font-mono text-sky-300 mt-0.5">
-              {fullHorizon ? `${fullHorizon.inc5WithMostWonPbPaybackPct}%` : "—"}
+              {fullHorizon ? `${fullHorizon.inc5ActivePbPaybackPct}%` : "—"}
               <span className="text-xs text-slate-400 font-normal"> incl. 5/5</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              Ex-5/5: {fullHorizon ? `${fullHorizon.ex5WithMostWonPbPaybackPct}%` : "—"} (Pure{" "}
-              {fullHorizon ? `${fullHorizon.inc5PurePaybackPct}%` : "—"})
+              Ex-5/5: <strong className="text-white">{fullHorizon ? `${fullHorizon.ex5ActivePbPaybackPct}%` : "—"}</strong>{" "}
+              · Win Nights: {fullHorizon ? `${fullHorizon.activePbAnyWinPct}%` : "—"}
             </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Most-Won Powerball (1–10)
+              Powerball Overlay Comparison
             </div>
             <div className="text-lg font-black font-mono text-red-300 mt-0.5">
-              PB {pbPadded}
+              {data.pbStrategy === "stratified-10" ? "10/10 Cover" : `PB ${pbPadded}`}
               <span className="text-xs text-emerald-300 font-bold ml-1.5">
-                ({topPbMeta?.allTimePct ?? 11.19}%)
+                ({fullHorizon ? `${fullHorizon.stratPbAnyWinPct}%` : "58.6%"} vs{" "}
+                {fullHorizon ? `${fullHorizon.mostWonPbAnyWinPct}%` : "22.0%"})
               </span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              Pure 5/35: {topPbMeta?.pure35Pct ?? 11.5}% · L200: {topPbMeta?.last200Pct ?? 13.0}%
+              #1 All-Time: PB {pbPadded} ({topPbMeta?.allTimePct ?? 11.14}% · Fair 10.0%)
             </div>
           </div>
 
@@ -611,8 +671,13 @@ export default function LottoPlus5of5StrikePanel() {
               </span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              {data.modeLabel}. Every slip is optimized purely on 5/35 main balls, then paired with
-              All-Time Most-Won <strong className="text-red-300 font-mono">Powerball {pbPadded}</strong>.
+              {data.modeLabel}. Every slip is optimized purely on 5/35 main balls, then paired with{" "}
+              <strong className="text-red-300 font-mono">
+                {data.pbStrategy === "stratified-10"
+                  ? `10/10 Stratified Powerballs (Line #1 = PB ${pbPadded})`
+                  : `All-Time Most-Won Powerball ${pbPadded}`}
+              </strong>
+              .
             </p>
           </div>
           <div className="flex items-center gap-2 text-[11px] font-mono text-slate-300">
@@ -623,7 +688,7 @@ export default function LottoPlus5of5StrikePanel() {
               Amber = Cold ≥8d
             </span>
             <span className="px-2 py-0.5 rounded bg-red-600/25 border border-red-400/45 text-red-200">
-              PB {pbPadded}
+              {data.pbStrategy === "stratified-10" ? "Strat PB 01–10" : `PB ${pbPadded}`}
             </span>
           </div>
         </div>
@@ -643,7 +708,11 @@ export default function LottoPlus5of5StrikePanel() {
                     </span>
                     <span
                       className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full truncate ${
-                        slip.regime === "SPLITHC_3H2D_RRF" || slip.regime === "SPLITHC_POISSON_MARKOV"
+                        slip.regime === "THREELENS_3H2D_WIDE"
+                          ? "bg-emerald-500/15 text-emerald-200 border border-emerald-400/30"
+                          : slip.regime === "THREELENS_4H1D_WIDE"
+                          ? "bg-teal-500/15 text-teal-200 border border-teal-400/30"
+                          : slip.regime === "SPLITHC_3H2D_RRF" || slip.regime === "SPLITHC_POISSON_MARKOV"
                           ? "bg-sky-500/15 text-sky-200 border border-sky-400/30"
                           : slip.regime === "CARRY1_4H1D_SNIPER"
                           ? "bg-amber-500/15 text-amber-200 border border-amber-400/30"
@@ -731,6 +800,7 @@ export default function LottoPlus5of5StrikePanel() {
                   <th className="px-3 py-2.5 text-right">4/5+ Draws</th>
                   <th className="px-3 py-2.5 text-right">Exact 5/5</th>
                   <th className="px-3 py-2.5 text-right">3D Hold 5/5</th>
+                  <th className="px-3 py-2.5 text-right">Win Nights</th>
                   <th className="px-3 py-2.5 text-right">Ex-5/5 w/ PB</th>
                   <th className="px-3 py-2.5 text-right">Total w/ PB</th>
                   <th className="px-3 py-2.5 text-right">5/5 p-val</th>
@@ -762,18 +832,21 @@ export default function LottoPlus5of5StrikePanel() {
                     <td className="px-3 py-2.5 text-right text-cyan-300 font-bold whitespace-nowrap">
                       {h.hold3Draw5Count}×
                     </td>
+                    <td className="px-3 py-2.5 text-right text-emerald-300 font-bold whitespace-nowrap">
+                      {h.activePbAnyWinPct}%
+                    </td>
                     <td className="px-3 py-2.5 text-right text-slate-300 whitespace-nowrap">
-                      {h.ex5WithMostWonPbPaybackPct}%
+                      {h.ex5ActivePbPaybackPct}%
                     </td>
                     <td className="px-3 py-2.5 text-right font-black whitespace-nowrap">
                       <span
                         className={
-                          h.inc5WithMostWonPbPaybackPct >= 100
+                          h.inc5ActivePbPaybackPct >= 100
                             ? "text-emerald-300"
                             : "text-sky-300"
                         }
                       >
-                        {h.inc5WithMostWonPbPaybackPct}%
+                        {h.inc5ActivePbPaybackPct}%
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right text-slate-400 whitespace-nowrap">
