@@ -35,13 +35,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const modeParam = searchParams.get("mode");
     const mode: StrikeOverlapMode =
+      modeParam === "v4-forensic-rrf" ||
       modeParam === "rrf6" ||
       modeParam === "tri-manifold" ||
       modeParam === "genetic" ||
       modeParam === "focus" ||
       modeParam === "spread"
         ? modeParam
-        : "rrf6";
+        : "v4-forensic-rrf";
 
     const slipsParam = Number(searchParams.get("slips") || 10);
     const slipCount: StrikeSlipTier =

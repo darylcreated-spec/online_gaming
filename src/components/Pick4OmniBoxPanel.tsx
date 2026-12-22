@@ -41,12 +41,21 @@ const MODE_META: Record<
 > = {
   "omni-24w": {
     title: "OMNI-BOX 24-Way",
-    badge: "73/945 @20 · 110% @5",
+    badge: "2.16× · 103.8% @5",
     subtitle: "3-Stage Bandit Steiner + 2:3:1 CarryWave (1/2/0ov) + Submodular k-NN",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.3)]",
     titleClass: "text-purple-300",
     badgeClass: "bg-purple-500/25 text-purple-200"
+  },
+  "3lens-dual": {
+    title: "3-Lens Dual 24W+12W",
+    badge: "60/40 · NEW",
+    subtitle: "60% 24-Way ($200) + 40% 12-Way ($400) · Anti-Lag-4 M9 (z=-2.98) + Lag-8 Echo",
+    activeClass:
+      "bg-teal-500/20 border-teal-400 text-white shadow-[0_0_16px_rgba(20,184,166,0.28)]",
+    titleClass: "text-teal-300",
+    badgeClass: "bg-teal-500/25 text-teal-200"
   },
   "dual-class": {
     title: "Dual-Class 24W+12W",
@@ -223,7 +232,10 @@ export default function Pick4OmniBoxPanel() {
       case "BANDIT_STEINER_CORE":
         return "bg-purple-500/20 border-purple-400/40 text-purple-200";
       case "DOUBLE_12W_SNIPER":
+      case "THREELENS_12W_DUAL":
         return "bg-amber-500/20 border-amber-400/40 text-amber-200";
+      case "THREELENS_24W_DUAL":
+        return "bg-teal-500/20 border-teal-400/40 text-teal-200";
       case "CARRY_WAVE_2OV":
         return "bg-cyan-500/20 border-cyan-400/40 text-cyan-200";
       case "CARRY_WAVE_1OV":
@@ -244,7 +256,7 @@ export default function Pick4OmniBoxPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-200 text-[11px] font-black uppercase tracking-wider">
                 <Crosshair className="w-3.5 h-3.5" />
-                715-SPACE 4/4 BOX ENGINE v1
+                715-SPACE 4/4 BOX ENGINE v2
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 border border-white/10 text-slate-300 text-[11px] font-bold">
                 ORDER-INVARIANT ANY ORDER
@@ -276,6 +288,22 @@ export default function Pick4OmniBoxPanel() {
                   · Unordered Box{" "}
                   <strong className="text-white font-mono">{data.latestDraw.boxKey}</strong> · 9&apos;s
                   Comp <strong className="text-cyan-300 font-mono">{data.latestDraw.complement9Key}</strong>
+                  {data.latestDraw.antiLag4M9Digits?.length > 0 && (
+                    <>
+                      {" "}· Anti-Lag-4 Suppress{" "}
+                      <strong className="text-rose-300 font-mono">
+                        [{data.latestDraw.antiLag4M9Digits.join(",")}]
+                      </strong>
+                    </>
+                  )}
+                  {data.latestDraw.lag8EchoDigits?.length > 0 && (
+                    <>
+                      {" "}· Lag-8 Echo{" "}
+                      <strong className="text-emerald-300 font-mono">
+                        [{data.latestDraw.lag8EchoDigits.join(",")}]
+                      </strong>
+                    </>
+                  )}
                 </>
               )}
             </p>
@@ -311,7 +339,7 @@ export default function Pick4OmniBoxPanel() {
         </div>
 
         {/* Mode Selector Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
           {(Object.keys(MODE_META) as Pick4OmniMode[]).map((mKey) => {
             const meta = MODE_META[mKey];
             const active = mode === mKey;

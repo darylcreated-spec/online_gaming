@@ -34,6 +34,7 @@ import { getTTNonDrawHoliday } from "@/lib/nlcb_holidays";
 
 export type Pick4OmniMode =
   | "omni-24w"
+  | "3lens-dual"
   | "dual-class"
   | "carry-wave"
   | "bandit-steiner";
@@ -53,6 +54,8 @@ export type Pick4OmniRegime =
   | "CARRY_WAVE_2OV"
   | "CLEAN_BREAK_0OV"
   | "DOUBLE_12W_SNIPER"
+  | "THREELENS_24W_DUAL"
+  | "THREELENS_12W_DUAL"
   | "SUBMODULAR_KNN_TAIL";
 
 export interface Pick4OmniSlipCard {
@@ -143,7 +146,7 @@ export interface Pick4OmniRecentRow {
 }
 
 export interface Pick4OmniBoxOutput {
-  engineVersion: "v1";
+  engineVersion: "v1" | "v2";
   mode: Pick4OmniMode;
   slipCount: Pick4OmniSlipTier;
   totalDrawsInDb: number;
@@ -155,6 +158,8 @@ export interface Pick4OmniBoxOutput {
     boxKey: string;
     boxWays: number;
     complement9Key: string;
+    antiLag4M9Digits: number[];
+    lag8EchoDigits: number[];
   } | null;
   nextTargetDrawNumber: number;
   nextTargetDrawDate: string;
@@ -816,6 +821,115 @@ function evaluateStep(
   let items: StepPickItem[] = [];
   if (mode === "omni-24w") {
     items = buildOmni24(slipCount);
+  } else if (mode === "3lens-dual") {
+    // 3-Lens Dual-Class (60% 24-Way $200 + 40% 12-Way $400):
+    // Fuses EWMA-50 + Same-Slot Persistence (Evening r=+0.545) + Lag-1 9's Comp (+1.74)
+    // + Anti-Lag-4 9's Comp (z=-2.98!) + Lag-8 Same-Slot-2d Echo (z=+2.54!) + Verified CD-150 (z=-1.79)
+    const slotKeyOf = (sl: string) =>
+      sl.includes("MORN") || sl.includes("10")
+        ? 0
+        : sl.includes("MID") || sl.includes("1:") || sl.includes("13")
+        ? 1
+        : sl.includes("AFT") || sl.includes("4:") || sl.includes("16")
+        ? 2
+        : 3;
+    const prevSlot = t > 0 ? slotKeyOf(draws[t - 1].slot) : 0;
+    const targetSlotIdx = (prevSlot + 1) % 4;
+    const ew50 = new Float64Array(10);
+    const slotCnt = new Float64Array(10);
+    const dec = Math.pow(0.5, 1 / 50);
+    const startIdx = Math.max(0, t - 260);
+    for (let i = startIdx; i < t; i++) {
+      for (let d = 0; d < 10; d++) ew50[d] *= dec;
+      const isSameSlot = slotKeyOf(draws[i].slot) === targetSlotIdx;
+      const rw = draws[i].raw;
+      for (let p = 0; p < 4; p++) {
+        ew50[rw[p]]++;
+        if (isSameSlot) slotCnt[rw[p]]++;
+      }
+    }
+    let mE = 0, mS = 0;
+    for (let d = 0; d < 10; d++) { mE += ew50[d]; mS += slotCnt[d]; }
+    mE /= 10; mS /= 10;
+    let vE = 0, vS = 0;
+    for (let d = 0; d < 10; d++) {
+      vE += (ew50[d] - mE) * (ew50[d] - mE);
+      vS += (slotCnt[d] - mS) * (slotCnt[d] - mS);
+    }
+    const sdE = Math.sqrt(vE / 10) || 1;
+    const sdS = Math.sqrt(vS / 10) || 1;
+
+    const digSc = new Float64Array(10);
+    for (let d = 0; d < 10; d++) {
+      digSc[d] =
+        0.9 * ((ew50[d] - mE) / sdE) +
+        (targetSlotIdx === 3 ? 0.95 : 0.45) * ((slotCnt[d] - mS) / sdS);
+    }
+    if (t >= 1) {
+      for (const x of draws[t - 1].raw) {
+        digSc[9 - x] += 0.55;
+        digSc[x] += 0.25;
+      }
+    }
+    if (t >= 4) {
+      for (const x of draws[t - 4].raw) digSc[9 - x] -= 0.85;
+    }
+    if (t >= 8) {
+      for (const x of draws[t - 8].raw) digSc[x] += 0.65;
+    }
+
+    const scoreBox3L = (b: (typeof BOXES)[number]) => {
+      const gap = t - boxLast[b.idx];
+      const cdPen = gap <= 150 ? -2.2 : 0;
+      const sumBonus = b.sum >= 11 && b.sum <= 25 ? 0.35 : -0.45;
+      return digSc[b.d[0]] + digSc[b.d[1]] + digSc[b.d[2]] + digSc[b.d[3]] + cdPen + sumBonus;
+    };
+    const r24 = BOXES_24.map((b) => ({ idx: b.idx, s: scoreBox3L(b) })).sort(
+      (a, b) => b.s - a.s || a.idx - b.idx
+    );
+    const r12 = BOXES_12.map((b) => ({ idx: b.idx, s: scoreBox3L(b) })).sort(
+      (a, b) => b.s - a.s || a.idx - b.idx
+    );
+
+    const pickedIdx: number[] = [];
+    const seen = new Set<number>();
+    const addFiltered = (
+      list: { idx: number; s: number }[],
+      limit: number,
+      maxOv: number,
+      regime: Pick4OmniRegime,
+      regimeLabel: string
+    ) => {
+      for (let i = 0; i < list.length && items.length < limit; i++) {
+        const bi = list[i].idx;
+        if (seen.has(bi)) continue;
+        let ok = true;
+        for (let p = 0; p < pickedIdx.length; p++) {
+          if (OV_MAT[bi * 715 + pickedIdx[p]] > maxOv) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          seen.add(bi);
+          pickedIdx.push(bi);
+          items.push({
+            boxIdx: bi,
+            regime,
+            regimeLabel,
+            score: Math.round((list[i].s + 10) * 10) / 10
+          });
+        }
+      }
+    };
+
+    const n24 = Math.ceil(slipCount * 0.6);
+    addFiltered(r24, n24, 2, "THREELENS_24W_DUAL", "3-Lens 24-Way ($200)");
+    addFiltered(r12, slipCount, 2, "THREELENS_12W_DUAL", "3-Lens 12-Way ($400)");
+    if (items.length < slipCount) {
+      addFiltered(r24, slipCount, 3, "THREELENS_24W_DUAL", "3-Lens 24-Way ($200)");
+      addFiltered(r12, slipCount, 3, "THREELENS_12W_DUAL", "3-Lens 12-Way ($400)");
+    }
   } else if (mode === "dual-class") {
     const core24 = buildOmni24(slipCount);
     const raw12 = BOXES_12.map((b) => {
@@ -1208,7 +1322,9 @@ export function runPick4OmniBoxEngine(
         s.regime === "CARRY_WAVE_1OV" ||
         s.regime === "CARRY_WAVE_2OV" ||
         s.regime === "CLEAN_BREAK_0OV" ||
-        s.regime === "DOUBLE_12W_SNIPER"
+        s.regime === "DOUBLE_12W_SNIPER" ||
+        s.regime === "THREELENS_24W_DUAL" ||
+        s.regime === "THREELENS_12W_DUAL"
     ).length,
     stage3Count: slips.filter((s) => s.regime === "SUBMODULAR_KNN_TAIL").length,
     stakePer1TT: slips.length,
@@ -1374,8 +1490,13 @@ export function runPick4OmniBoxEngine(
     };
   }
 
+  const antiLag4M9Digits =
+    N >= 4 ? Array.from(new Set(draws[N - 4].raw.map((d) => 9 - d))).sort((a, b) => a - b) : [];
+  const lag8EchoDigits =
+    N >= 8 ? Array.from(new Set(draws[N - 8].raw)).sort((a, b) => a - b) : [];
+
   return {
-    engineVersion: "v1",
+    engineVersion: "v2",
     mode,
     slipCount,
     totalDrawsInDb: N,
@@ -1390,7 +1511,9 @@ export function runPick4OmniBoxEngine(
           complement9Key: [...latest.raw]
             .map((d) => 9 - d)
             .sort((a, b) => a - b)
-            .join("")
+            .join(""),
+          antiLag4M9Digits,
+          lag8EchoDigits
         }
       : null,
     nextTargetDrawNumber,

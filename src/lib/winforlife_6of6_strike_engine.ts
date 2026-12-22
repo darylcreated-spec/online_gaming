@@ -27,10 +27,13 @@
  */
 
 export type WflStrikeMode =
+  | "3lens-split"
   | "jackpot-fusion"
   | "direct-sniper"
   | "master-rrf"
   | "crossover-mw";
+
+export type WflStrikeCbStrategy = "adaptive-cb" | "most-won" | "stratified-3";
 
 export type WflStrikeSlipTier = 10 | 15 | 20 | 30 | 40;
 
@@ -52,6 +55,8 @@ export interface WflStrikeBallRank {
 }
 
 export type WflStrikeRegime =
+  | "THREELENS_4H2D_SPLIT"
+  | "THREELENS_5H1D_SPLIT"
   | "DIRECT_376K_SNIPER"
   | "MASTER_RRF"
   | "GENETIC_CROSSOVER"
@@ -102,6 +107,7 @@ export interface WflStrikeHorizonSummary {
   hold3Draw6Count: number;
   baseExJackpotPaybackPct: number;
   withMostWonCbPaybackPct: number;
+  withActiveCbPaybackPct: number;
   core16All6Pct: number;
   core18All6Pct: number;
   core20All6Pct: number;
@@ -121,12 +127,14 @@ export interface WflStrikeRecentAuditRow {
 }
 
 export interface Wfl6of6StrikeOutput {
-  engineVersion: "v1";
+  engineVersion: "v1" | "v2";
   mode: WflStrikeMode;
+  cbStrategy: WflStrikeCbStrategy;
   slipCount: WflStrikeSlipTier;
   totalDrawsInDb: number;
   latestDraw: WflStrikeDrawInput | null;
   nextTargetDrawNumber: number;
+  nextTargetDayLabel: "Tuesday" | "Friday";
   mostWonCashBall: number;
   cashBallDistribution: { ball: number; count: number; pct: number }[];
   top10MostWonBalls: { number: number; count: number }[];
@@ -500,6 +508,54 @@ function decode6IntoBuf(mask: number): number {
   return sum;
 }
 
+function inferNextWflDayLabel(latestDrawDate: string): "Tuesday" | "Friday" {
+  const base = new Date(`${String(latestDrawDate || "").slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(base.getTime())) return "Tuesday";
+  // Win For Life draws Tuesday (2) & Friday (5) at 7:00 PM AST
+  return base.getUTCDay() === 2 ? "Friday" : "Tuesday";
+}
+
+function resolveWflSlipCashBall(
+  cbStrategy: WflStrikeCbStrategy,
+  slipIndexZero: number,
+  slipCount: number,
+  dayLabel: "Tuesday" | "Friday",
+  cbRankOrder: number[]
+): number {
+  const c1 = cbRankOrder[0] ?? 3;
+  const c2 = cbRankOrder[1] ?? 2;
+  if (cbStrategy === "most-won") return c1;
+  if (cbStrategy === "stratified-3") return cbRankOrder[slipIndexZero % 3] ?? c1;
+  // "adaptive-cb": Friday = 100% Most-Won CB (39.5% CB3); Tuesday = 60% Top-1 / 40% Top-2 (70.0% Tue cover)
+  if (dayLabel === "Friday") return c1;
+  const splitCut = Math.round(slipCount * 0.6);
+  return slipIndexZero < splitCut ? c1 : c2;
+}
+
+function normZ28(arr: Float64Array): Float64Array {
+  let m = 0;
+  for (let b = 1; b <= 28; b++) m += arr[b];
+  m /= 28;
+  let v = 0;
+  for (let b = 1; b <= 28; b++) v += (arr[b] - m) * (arr[b] - m);
+  const sd = Math.sqrt(v / 28) || 1;
+  const out = new Float64Array(29);
+  for (let b = 1; b <= 28; b++) out[b] = (arr[b] - m) / sd;
+  return out;
+}
+
+function maxRun6(nums: number[]): number {
+  let best = 1;
+  let cur = 1;
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] === nums[i - 1] + 1) {
+      cur++;
+      if (cur > best) best = cur;
+    } else cur = 1;
+  }
+  return best;
+}
+
 function generateSlipsForDraw(
   hist: InternalWflDraw[],
   mode: WflStrikeMode,
@@ -513,11 +569,191 @@ function generateSlipsForDraw(
   tagsByBall: string[][];
 } {
   const pop14 = getPop14();
+  const L = hist.length;
+
+  // FAST PATH 0: Clean 3-Lens Split-HC (Tue/Fri Split + Lag-14 + -Lag-2/-Lag-6 + True Mirror 29-x + 4H+2D/5H+1D)
+  if (mode === "3lens-split" && L >= 5) {
+    const latest = hist[L - 1];
+    const targetDay = inferNextWflDayLabel(latest.drawDate);
+    const targetDowSlot = targetDay === "Friday" ? 1 : 0;
+    const mwAll = new Float64Array(29);
+    const mwDow = [new Float64Array(29), new Float64Array(29)];
+    const mwEw = new Float64Array(29);
+    const lastSeen = new Int32Array(29).fill(-1);
+    const dnMap = new Map<number, number>();
+    const DEC = Math.pow(0.5, 1 / 60);
+
+    for (let i = 0; i < L; i++) {
+      const d = hist[i];
+      dnMap.set(d.drawNumber, i);
+      const dObj = new Date(`${d.drawDate}T12:00:00Z`);
+      const slot = !Number.isNaN(dObj.getTime()) && dObj.getUTCDay() === 5 ? 1 : 0;
+      for (let b = 1; b <= 28; b++) mwEw[b] *= DEC;
+      for (let k = 0; k < 6; k++) {
+        const x = d.balls[k];
+        mwAll[x]++;
+        mwDow[slot][x]++;
+        mwEw[x]++;
+        lastSeen[x] = i;
+      }
+    }
+
+    const zAll = normZ28(mwAll);
+    const zDow = normZ28(mwDow[targetDowSlot]);
+    const zEw = normZ28(mwEw);
+    const targetDn = latest.drawNumber + 1;
+    const lagV = new Float64Array(29);
+    const lag14Set = new Set<number>();
+    const mirror29Set = new Set<number>();
+    const addL = (lag: number, w: number, trackSet?: Set<number>) => {
+      const j = dnMap.get(targetDn - lag);
+      if (j !== undefined && j < L) {
+        for (const x of hist[j].balls) {
+          lagV[x] += w;
+          if (trackSet) trackSet.add(x);
+        }
+      }
+    };
+    addL(14, 1.7, lag14Set);
+    addL(1, 0.7);
+    addL(2, -1.5);
+    addL(6, -1.1);
+    for (const x of latest.balls) {
+      const m29 = 29 - x;
+      lagV[m29] += 1.25;
+      mirror29Set.add(m29);
+    }
+    const zLag = normZ28(lagV);
+
+    const dr = new Int32Array(29);
+    const pois = new Float64Array(29);
+    for (let b = 1; b <= 28; b++) {
+      dr[b] = lastSeen[b] >= 0 ? Math.min(20, L - lastSeen[b]) : 8;
+      pois[b] = ((mwAll[b] + 2) / (L + 10)) * dr[b];
+    }
+    const zPois = normZ28(pois);
+
+    const hotSc = new Float64Array(29);
+    const coldSc = new Float64Array(29);
+    const sMW = new Float64Array(28);
+    const allCnt = new Float64Array(28);
+    const tagsByBall: string[][] = Array.from({ length: 28 }, () => []);
+    for (let b = 1; b <= 28; b++) {
+      const base = 1.35 * zDow[b] + 0.75 * zAll[b] + 0.45 * zEw[b];
+      hotSc[b] = base + 1.35 * zLag[b];
+      coldSc[b] = base + 1.25 * zPois[b] + 0.65 * zLag[b];
+      sMW[b - 1] = dr[b] < 6 ? hotSc[b] : coldSc[b];
+      allCnt[b - 1] = mwAll[b];
+      if (zDow[b] >= 0.75) tagsByBall[b - 1].push(targetDay === "Tuesday" ? "Tue-Hot" : "Fri-Hot");
+      if (lag14Set.has(b)) tagsByBall[b - 1].push("Lag-14");
+      if (mirror29Set.has(b)) tagsByBall[b - 1].push("Mirror-29");
+      if (dr[b] >= 6) tagsByBall[b - 1].push(`Cold ${dr[b]}d`);
+    }
+
+    const ordMW = Array.from({ length: 28 }, (_, i) => i + 1).sort(
+      (a, b) => sMW[b - 1] - sMW[a - 1] || a - b
+    );
+    const hotPool = Array.from({ length: 28 }, (_, i) => i + 1)
+      .filter((b) => dr[b] < 6)
+      .sort((a, b) => hotSc[b] - hotSc[a] || a - b)
+      .slice(0, 12);
+    const coldPool = Array.from({ length: 28 }, (_, i) => i + 1)
+      .filter((b) => dr[b] >= 6)
+      .sort((a, b) => coldSc[b] - coldSc[a] || a - b)
+      .slice(0, 8);
+
+    const c42: { mask: number; s: number }[] = [];
+    for (let i = 0; i < hotPool.length - 3; i++)
+      for (let j = i + 1; j < hotPool.length - 2; j++)
+        for (let k = j + 1; k < hotPool.length - 1; k++)
+          for (let l = k + 1; l < hotPool.length; l++)
+            for (let u = 0; u < coldPool.length - 1; u++)
+              for (let v = u + 1; v < coldPool.length; v++) {
+                const nums = [hotPool[i], hotPool[j], hotPool[k], hotPool[l], coldPool[u], coldPool[v]].sort(
+                  (a, b) => a - b
+                );
+                const sum = nums[0] + nums[1] + nums[2] + nums[3] + nums[4] + nums[5];
+                if (sum < 62 || sum > 112 || maxRun6(nums) >= 4) continue;
+                const odd = (nums[0] & 1) + (nums[1] & 1) + (nums[2] & 1) + (nums[3] & 1) + (nums[4] & 1) + (nums[5] & 1);
+                if (odd === 0 || odd === 6) continue;
+                const s =
+                  hotSc[hotPool[i]] +
+                  hotSc[hotPool[j]] +
+                  hotSc[hotPool[k]] +
+                  hotSc[hotPool[l]] +
+                  coldSc[coldPool[u]] +
+                  coldSc[coldPool[v]] +
+                  (odd >= 2 && odd <= 4 ? 0.4 : 0);
+                c42.push({ mask: toMask28(nums), s });
+              }
+    c42.sort((a, b) => b.s - a.s || a.mask - b.mask);
+
+    const c51: { mask: number; s: number }[] = [];
+    for (let i = 0; i < hotPool.length - 4; i++)
+      for (let j = i + 1; j < hotPool.length - 3; j++)
+        for (let k = j + 1; k < hotPool.length - 2; k++)
+          for (let l = k + 1; l < hotPool.length - 1; l++)
+            for (let m = l + 1; m < hotPool.length; m++)
+              for (let u = 0; u < coldPool.length; u++) {
+                const nums = [hotPool[i], hotPool[j], hotPool[k], hotPool[l], hotPool[m], coldPool[u]].sort(
+                  (a, b) => a - b
+                );
+                const sum = nums[0] + nums[1] + nums[2] + nums[3] + nums[4] + nums[5];
+                if (sum < 62 || sum > 112 || maxRun6(nums) >= 4) continue;
+                const odd = (nums[0] & 1) + (nums[1] & 1) + (nums[2] & 1) + (nums[3] & 1) + (nums[4] & 1) + (nums[5] & 1);
+                if (odd === 0 || odd === 6) continue;
+                const s =
+                  hotSc[hotPool[i]] +
+                  hotSc[hotPool[j]] +
+                  hotSc[hotPool[k]] +
+                  hotSc[hotPool[l]] +
+                  hotSc[hotPool[m]] +
+                  coldSc[coldPool[u]] +
+                  (odd >= 2 && odd <= 4 ? 0.4 : 0);
+                c51.push({ mask: toMask28(nums), s });
+              }
+    c51.sort((a, b) => b.s - a.s || a.mask - b.mask);
+
+    const out: RawWflSlip[] = [];
+    const seen = new Set<number>();
+    const pick = (
+      list: { mask: number; s: number }[],
+      regime: WflStrikeRegime,
+      regimeLabel: string,
+      lim: number,
+      maxOv: number
+    ) => {
+      for (let i = 0; i < list.length && out.length < lim; i++) {
+        const c = list[i];
+        if (seen.has(c.mask)) continue;
+        let ok = true;
+        for (let p = 0; p < out.length; p++) {
+          if (pop28(out[p].mask & c.mask, pop14) > maxOv) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          seen.add(c.mask);
+          out.push({ mask: c.mask, score: c.s, regime, regimeLabel });
+        }
+      }
+    };
+    const k42 = Math.round(slipCount * 0.6);
+    pick(c42, "THREELENS_4H2D_SPLIT", `3-Lens ${targetDay.slice(0, 3)} 4H+2D`, k42, 3);
+    pick(c51, "THREELENS_5H1D_SPLIT", `3-Lens ${targetDay.slice(0, 3)} 5H+1D`, slipCount, 3);
+    pick(c42, "THREELENS_4H2D_SPLIT", `3-Lens ${targetDay.slice(0, 3)} 4H+2D`, slipCount, 3);
+    if (out.length < slipCount) {
+      pick(c42, "THREELENS_4H2D_SPLIT", `3-Lens ${targetDay.slice(0, 3)} 4H+2D`, slipCount, 4);
+      pick(c51, "THREELENS_5H1D_SPLIT", `3-Lens ${targetDay.slice(0, 3)} 5H+1D`, slipCount, 4);
+    }
+    return { slips: out, ordMW, sMW, allCnt, tagsByBall };
+  }
+
   const { sMW, coOcc, allCnt, tagsByBall } = computeNativeWflSignals(hist);
   const ordMW = Array.from({ length: 28 }, (_, i) => i + 1).sort(
     (a, b) => sMW[b - 1] - sMW[a - 1] || a - b
   );
-  const L = hist.length;
   if (L < 5) return { slips: [], ordMW, sMW, allCnt, tagsByBall };
 
   const prevM = hist[L - 1].mask;
@@ -865,17 +1101,23 @@ export function runWinForLife6of6StrikeEngine(
   options?: {
     mode?: WflStrikeMode;
     slipCount?: WflStrikeSlipTier;
+    cbStrategy?: WflStrikeCbStrategy;
     includeAudit?: boolean;
   }
 ): Wfl6of6StrikeOutput {
   const rawMode = options?.mode;
   const mode: WflStrikeMode =
+    rawMode === "3lens-split" ||
     rawMode === "jackpot-fusion" ||
     rawMode === "direct-sniper" ||
     rawMode === "master-rrf" ||
     rawMode === "crossover-mw"
       ? rawMode
-      : "jackpot-fusion";
+      : "3lens-split";
+
+  const rawCb = options?.cbStrategy;
+  const cbStrategy: WflStrikeCbStrategy =
+    rawCb === "most-won" || rawCb === "stratified-3" ? rawCb : "adaptive-cb";
 
   const rawSlips = options?.slipCount;
   const slipCount: WflStrikeSlipTier =
@@ -906,11 +1148,12 @@ export function runWinForLife6of6StrikeEngine(
 
   const N = draws.length;
   const latest = N > 0 ? draws[N - 1] : null;
-  const cacheKey = `${latest?.drawNumber || 0}-${N}-${mode}-${slipCount}-${includeAudit ? 1 : 0}`;
+  const cacheKey = `${latest?.drawNumber || 0}-${N}-${mode}-${slipCount}-${cbStrategy}-${includeAudit ? 1 : 0}`;
   const cached = WFL_STRIKE_CACHE.get(cacheKey);
   if (cached) return cached;
 
   const nextTargetDrawNumber = latest ? latest.drawNumber + 1 : 1;
+  const nextTargetDayLabel = latest ? inferNextWflDayLabel(latest.drawDate) : "Tuesday";
   const pop14 = getPop14();
 
   // Compute empirically Most-Won Cash Ball (strictly 1..3!) to attach to final selections
@@ -925,8 +1168,9 @@ export function runWinForLife6of6StrikeEngine(
       count: cbCounts[ball],
       pct: N > 0 ? Math.round((cbCounts[ball] / N) * 1000) / 10 : 33.3
     }))
-    .sort((a, b) => b.count - a.count || a.ball - b.ball);
-  const mostWonCashBall = cashBallDistribution[0]?.ball || 3;
+    .sort((a, b) => b.count - a.count || b.ball - a.ball);
+  const cbRankOrder = cashBallDistribution.map((x) => x.ball);
+  const mostWonCashBall = cbRankOrder[0] || 3;
 
   // Generate Live Next-Draw Selections (strictly on 6 main balls!)
   const liveGen = generateSlipsForDraw(draws, mode, slipCount, null);
@@ -956,10 +1200,17 @@ export function runWinForLife6of6StrikeEngine(
   const slips: WflStrikeSlipCard[] = liveGen.slips.map((raw, idx) => {
     const nums = maskToBalls28(raw.mask);
     const carryBalls = nums.filter((n) => lastDrawSet.has(n));
+    const slipCb = resolveWflSlipCashBall(
+      cbStrategy,
+      idx,
+      liveGen.slips.length,
+      nextTargetDayLabel,
+      cbRankOrder
+    );
     return {
       index: idx + 1,
       numbers: nums,
-      cashBall: mostWonCashBall,
+      cashBall: slipCb,
       sum: nums.reduce((a, b) => a + b, 0),
       oddCount: nums.filter((n) => (n & 1) === 1).length,
       lowCount: nums.filter((n) => n <= 14).length,
@@ -1009,8 +1260,9 @@ export function runWinForLife6of6StrikeEngine(
 
   if (!includeAudit || N < 70) {
     const outNoAudit: Wfl6of6StrikeOutput = {
-      engineVersion: "v1",
+      engineVersion: "v2",
       mode,
+      cbStrategy,
       slipCount,
       totalDrawsInDb: N,
       latestDraw: latest
@@ -1022,6 +1274,7 @@ export function runWinForLife6of6StrikeEngine(
           }
         : null,
       nextTargetDrawNumber,
+      nextTargetDayLabel,
       mostWonCashBall,
       cashBallDistribution,
       top10MostWonBalls,
@@ -1061,6 +1314,7 @@ export function runWinForLife6of6StrikeEngine(
     winning5Slips: number;
     baseEx6PayTT: number;
     withCbEx6PayTT: number;
+    withActiveCbEx6PayTT: number;
     hold3Best: number;
     hasHold3: boolean;
     core16Captured: number;
@@ -1076,8 +1330,12 @@ export function runWinForLife6of6StrikeEngine(
     const hist = draws.slice(0, t);
     const act = draws[t];
     const gen = generateSlipsForDraw(hist, mode, slipCount, incArchive);
-    const causalMostWonCb = [1, 2, 3].sort((a, b) => runningCb[b] - runningCb[a] || a - b)[0];
+    const causalCbRank = [1, 2, 3].sort((a, b) => runningCb[b] - runningCb[a] || b - a);
+    const causalMostWonCb = causalCbRank[0];
     const cbMult = act.cashBall === causalMostWonCb ? 2 : 1;
+    const actDowObj = new Date(`${act.drawDate}T12:00:00Z`);
+    const actDayLabel: "Tuesday" | "Friday" =
+      !Number.isNaN(actDowObj.getTime()) && actDowObj.getUTCDay() === 5 ? "Friday" : "Tuesday";
 
     const c16 = toMask28(gen.ordMW.slice(0, 16));
     const c18 = toMask28(gen.ordMW.slice(0, 18));
@@ -1090,10 +1348,19 @@ export function runWinForLife6of6StrikeEngine(
     let winning5Slips = 0;
     let baseEx6PayTT = 0;
     let withCbEx6PayTT = 0;
+    let withActiveCbEx6PayTT = 0;
 
     for (let si = 0; si < gen.slips.length; si++) {
       const s = gen.slips[si];
       const ov = pop28(s.mask & act.mask, pop14);
+      const activeSlipCb = resolveWflSlipCashBall(
+        cbStrategy,
+        si,
+        gen.slips.length,
+        actDayLabel,
+        causalCbRank
+      );
+      const activeMult = act.cashBall === activeSlipCb ? 2 : 1;
       if (ov >= 3) winningSlipsCount++;
       if (ov > bestMatch) {
         bestMatch = ov;
@@ -1103,13 +1370,16 @@ export function runWinForLife6of6StrikeEngine(
       if (ov === 3) {
         baseEx6PayTT += 10;
         withCbEx6PayTT += 10 * cbMult;
+        withActiveCbEx6PayTT += 10 * activeMult;
       } else if (ov === 4) {
         baseEx6PayTT += 50;
         withCbEx6PayTT += 50 * cbMult;
+        withActiveCbEx6PayTT += 50 * activeMult;
       } else if (ov === 5) {
         winning5Slips++;
         baseEx6PayTT += 1000;
         withCbEx6PayTT += 1000 * cbMult;
+        withActiveCbEx6PayTT += 1000 * activeMult;
         verifiable5of6Hits.push({
           drawNumber: act.drawNumber,
           drawDate: act.drawDate,
@@ -1180,6 +1450,7 @@ export function runWinForLife6of6StrikeEngine(
       winning5Slips,
       baseEx6PayTT,
       withCbEx6PayTT,
+      withActiveCbEx6PayTT,
       hold3Best,
       hasHold3,
       core16Captured: pop28(c16 & act.mask, pop14),
@@ -1204,6 +1475,7 @@ export function runWinForLife6of6StrikeEngine(
     const stake = cnt * slipCount * 5;
     const sumBase = slice.reduce((acc, r) => acc + r.baseEx6PayTT, 0);
     const sumCb = slice.reduce((acc, r) => acc + r.withCbEx6PayTT, 0);
+    const sumActiveCb = slice.reduce((acc, r) => acc + r.withActiveCbEx6PayTT, 0);
     const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
 
     return {
@@ -1221,6 +1493,7 @@ export function runWinForLife6of6StrikeEngine(
       hold3Draw6Count: hold6,
       baseExJackpotPaybackPct: pct(sumBase, stake),
       withMostWonCbPaybackPct: pct(sumCb, stake),
+      withActiveCbPaybackPct: pct(sumActiveCb, stake),
       core16All6Pct: pct(slice.filter((r) => r.core16Captured === 6).length, cnt),
       core18All6Pct: pct(slice.filter((r) => r.core18Captured === 6).length, cnt),
       core20All6Pct: pct(slice.filter((r) => r.core20All6).length, cnt)
@@ -1252,8 +1525,9 @@ export function runWinForLife6of6StrikeEngine(
   const t5 = 1 - Math.pow(1 - p5S, slipCount);
 
   const output: Wfl6of6StrikeOutput = {
-    engineVersion: "v1",
+    engineVersion: "v2",
     mode,
+    cbStrategy,
     slipCount,
     totalDrawsInDb: N,
     latestDraw: latest
@@ -1265,6 +1539,7 @@ export function runWinForLife6of6StrikeEngine(
         }
       : null,
     nextTargetDrawNumber,
+    nextTargetDayLabel,
     mostWonCashBall,
     cashBallDistribution,
     top10MostWonBalls,

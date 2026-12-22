@@ -23,6 +23,7 @@ import { triggerHaptic } from "@/lib/haptics";
 import { copyTextToClipboard } from "@/lib/export_helpers";
 import type {
   Wfl6of6StrikeOutput,
+  WflStrikeCbStrategy,
   WflStrikeMode,
   WflStrikeSlipTier
 } from "@/lib/winforlife_6of6_strike_engine";
@@ -38,9 +39,18 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
+  "3lens-split": {
+    title: "3-Lens Split-HC",
+    badge: "48.5% 3+ · NEW",
+    subtitle: "Tue/Fri Split + Persistent Lag-14 + True Mirror 29-x + 4H+2D/5H+1D (ov ≤ 3)",
+    activeClass:
+      "bg-teal-500/20 border-teal-400 text-white shadow-[0_0_16px_rgba(20,184,166,0.28)]",
+    titleClass: "text-teal-300",
+    badgeClass: "bg-teal-500/25 text-teal-200"
+  },
   "jackpot-fusion": {
     title: "Jackpot-Fusion",
-    badge: "80.5% · 6/6 @30",
+    badge: "85.2% · 6/6 @30",
     subtitle: "45% Master RRF + 40% Direct 376k Sniper + 15% Clean-Break Shield",
     activeClass:
       "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.24)]",
@@ -67,8 +77,8 @@ const MODE_META: Record<
   },
   "crossover-mw": {
     title: "2-Parent Crossover",
-    badge: "8× 5/6 @20",
-    subtitle: "k-NN 2-Parent Crossover + Most-Won anchor (ov ≤ 2 · 86.2% 3+ floor)",
+    badge: "61.3% 3+ @10",
+    subtitle: "k-NN 2-Parent Crossover + Most-Won anchor (ov ≤ 2 · 48× 4/6+ @10)",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.22)]",
     titleClass: "text-purple-300",
@@ -78,7 +88,8 @@ const MODE_META: Record<
 
 export default function WinForLife6of6StrikePanel() {
   const [data, setData] = useState<Wfl6of6StrikeOutput | null>(null);
-  const [mode, setMode] = useState<WflStrikeMode>("jackpot-fusion");
+  const [mode, setMode] = useState<WflStrikeMode>("3lens-split");
+  const [cbStrategy, setCbStrategy] = useState<WflStrikeCbStrategy>("adaptive-cb");
   const [slipCount, setSlipCount] = useState<WflStrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -91,7 +102,12 @@ export default function WinForLife6of6StrikePanel() {
   const reqIdRef = useRef<number>(0);
 
   const fetchStrikeData = useCallback(
-    async (nextMode: WflStrikeMode, nextSlips: WflStrikeSlipTier, isInitial = false) => {
+    async (
+      nextMode: WflStrikeMode,
+      nextSlips: WflStrikeSlipTier,
+      nextCb: WflStrikeCbStrategy,
+      isInitial = false
+    ) => {
       const reqId = ++reqIdRef.current;
       if (isInitial) setLoading(true);
       else setRefreshing(true);
@@ -99,7 +115,7 @@ export default function WinForLife6of6StrikePanel() {
 
       try {
         const res = await fetch(
-          `/api/winforlife/strike-6of6?mode=${nextMode}&slips=${nextSlips}&audit=true`,
+          `/api/winforlife/strike-6of6?mode=${nextMode}&slips=${nextSlips}&cbStrategy=${nextCb}&audit=true`,
           { cache: "no-store" }
         );
         const json = await res.json();
@@ -122,30 +138,43 @@ export default function WinForLife6of6StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("jackpot-fusion", 10, true);
+    fetchStrikeData("3lens-split", 10, "adaptive-cb", true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: WflStrikeMode) => {
     if (nextMode === mode) return;
     triggerHaptic("selection");
     setMode(nextMode);
-    fetchStrikeData(nextMode, slipCount);
+    fetchStrikeData(nextMode, slipCount, cbStrategy);
   };
 
   const handleSlipTierChange = (nextSlips: WflStrikeSlipTier) => {
     if (nextSlips === slipCount) return;
     triggerHaptic("selection");
     setSlipCount(nextSlips);
-    fetchStrikeData(mode, nextSlips);
+    fetchStrikeData(mode, nextSlips, cbStrategy);
+  };
+
+  const handleCbStrategyChange = (nextCb: WflStrikeCbStrategy) => {
+    if (nextCb === cbStrategy) return;
+    triggerHaptic("selection");
+    setCbStrategy(nextCb);
+    fetchStrikeData(mode, slipCount, nextCb);
   };
 
   const handleCopyAll = async () => {
     if (!data) return;
     triggerHaptic("selection");
+    const cbLabel =
+      data.cbStrategy === "adaptive-cb"
+        ? `Adaptive ${data.nextTargetDayLabel} CB (${data.nextTargetDayLabel === "Friday" ? `100% CB 0${data.mostWonCashBall}` : "60% CB 03 / 40% CB 02"})`
+        : data.cbStrategy === "stratified-3"
+        ? "Stratified 1-2-3 Cash Balls"
+        : `Most-Won Cash Ball: CB 0${data.mostWonCashBall}`;
     const lines = [
-      `Win For Life 6/6 Strike Engine v1 — Target Draw #${data.nextTargetDrawNumber}`,
+      `Win For Life 6/6 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel})`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 5})`,
-      `Most-Won Cash Ball Attached: CB 0${data.mostWonCashBall}`,
+      `Cash Ball Overlay: ${cbLabel}`,
       `Active 16-Ball Native Core: ${data.activeCore16.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       "",
       ...data.slips.map(
@@ -184,7 +213,7 @@ export default function WinForLife6of6StrikePanel() {
         <p className="text-xs text-rose-200/80">{error || "No data returned."}</p>
         <button
           type="button"
-          onClick={() => fetchStrikeData(mode, slipCount, true)}
+          onClick={() => fetchStrikeData(mode, slipCount, cbStrategy, true)}
           className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
         >
           Retry Engine
@@ -207,17 +236,17 @@ export default function WinForLife6of6StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                6/6 Strike Engine v1
+                6/6 Strike Engine v2
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Auto-Locked 24/7
               </span>
               <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-200 text-[11px] font-mono font-bold">
-                Target Draw #{data.nextTargetDrawNumber}
+                Target #{data.nextTargetDrawNumber} ({data.nextTargetDayLabel})
               </span>
               <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-mono font-bold">
-                Most-Won CB 0{data.mostWonCashBall} ({topCbMeta?.pct ?? 37.6}%)
+                Most-Won CB 0{data.mostWonCashBall} ({topCbMeta?.pct ?? 37.5}%)
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
@@ -261,7 +290,7 @@ export default function WinForLife6of6StrikePanel() {
               type="button"
               onClick={() => {
                 triggerHaptic("selection");
-                fetchStrikeData(mode, slipCount);
+                fetchStrikeData(mode, slipCount, cbStrategy);
               }}
               disabled={refreshing}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
@@ -272,14 +301,14 @@ export default function WinForLife6of6StrikePanel() {
           </div>
         </div>
 
-        {/* 4-Mode Strategy Selector */}
+        {/* 5-Mode Strategy Selector */}
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Calibrated 6/6 Hunting Architecture (4 Orthogonal Modes)
+              Calibrated 6/6 Hunting Architecture (5 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-              {(["jackpot-fusion", "direct-sniper", "master-rrf", "crossover-mw"] as WflStrikeMode[]).map(
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+              {(["3lens-split", "jackpot-fusion", "direct-sniper", "master-rrf", "crossover-mw"] as WflStrikeMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -316,10 +345,45 @@ export default function WinForLife6of6StrikePanel() {
             </div>
           </div>
 
-          {/* Slip Tier Selector */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Strike Card Depth ($5/slip · Cash Ball 0{data.mostWonCashBall} Doubles Match 3–5)
+          {/* Cash Ball Overlay & Slip Tier Selector */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1">
+                Cash Ball Overlay:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCbStrategyChange("adaptive-cb")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  cbStrategy === "adaptive-cb"
+                    ? "bg-teal-500/20 border-teal-400 text-teal-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Adaptive {data.nextTargetDayLabel.slice(0, 3)} CB ({data.nextTargetDayLabel === "Friday" ? "CB 03" : "60% CB03 / 40% CB02"})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCbStrategyChange("most-won")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  cbStrategy === "most-won"
+                    ? "bg-amber-500/20 border-amber-400 text-amber-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Fixed Most-Won CB 0{data.mostWonCashBall}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCbStrategyChange("stratified-3")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  cbStrategy === "stratified-3"
+                    ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Stratified 1-2-3
+              </button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {([10, 15, 20, 30, 40] as WflStrikeSlipTier[]).map((tier) => (
@@ -327,7 +391,7 @@ export default function WinForLife6of6StrikePanel() {
                   key={tier}
                   type="button"
                   onClick={() => handleSlipTierChange(tier)}
-                  className={`px-3.5 py-2 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
                     slipCount === tier
                       ? "bg-emerald-500 text-slate-950 border-emerald-300 shadow-sm"
                       : "bg-slate-900/80 border-white/10 text-slate-300 hover:border-emerald-500/40"
@@ -335,7 +399,7 @@ export default function WinForLife6of6StrikePanel() {
                 >
                   <span>{tier} Slips</span>
                   <span
-                    className={`ml-1.5 text-[10px] font-semibold ${
+                    className={`ml-1 text-[10px] font-semibold ${
                       slipCount === tier ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
@@ -367,14 +431,14 @@ export default function WinForLife6of6StrikePanel() {
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Ex-Jackpot Payback (w/ CB 0{data.mostWonCashBall})
+              Ex-Jackpot Payback ({data.cbStrategy === "adaptive-cb" ? "Adaptive CB" : data.cbStrategy === "stratified-3" ? "Strat 1-2-3" : `CB 0${data.mostWonCashBall}`})
             </div>
             <div className="text-lg font-black font-mono text-emerald-300 mt-0.5">
-              {fullHorizon ? `${fullHorizon.withMostWonCbPaybackPct}%` : "—"}
+              {fullHorizon ? `${fullHorizon.withActiveCbPaybackPct}%` : "—"}
               <span className="text-xs text-slate-400 font-normal"> ex-6/6</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              Base main-ball only: {fullHorizon ? `${fullHorizon.baseExJackpotPaybackPct}%` : "—"}
+              Base: {fullHorizon ? `${fullHorizon.baseExJackpotPaybackPct}%` : "—"} · Fixed CB3: {fullHorizon ? `${fullHorizon.withMostWonCbPaybackPct}%` : "—"}
             </div>
           </div>
 

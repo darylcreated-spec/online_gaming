@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     const modeParam = searchParams.get("mode");
     const mode: Pick4OmniMode =
       modeParam === "omni-24w" ||
+      modeParam === "3lens-dual" ||
       modeParam === "dual-class" ||
       modeParam === "carry-wave" ||
       modeParam === "bandit-steiner"

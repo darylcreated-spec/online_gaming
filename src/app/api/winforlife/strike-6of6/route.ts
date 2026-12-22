@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import {
   runWinForLife6of6StrikeEngine,
+  WflStrikeCbStrategy,
   WflStrikeDrawInput,
   WflStrikeMode,
   WflStrikeSlipTier
@@ -39,12 +40,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const modeParam = searchParams.get("mode");
     const mode: WflStrikeMode =
+      modeParam === "3lens-split" ||
       modeParam === "jackpot-fusion" ||
       modeParam === "direct-sniper" ||
       modeParam === "master-rrf" ||
       modeParam === "crossover-mw"
         ? modeParam
-        : "jackpot-fusion";
+        : "3lens-split";
+
+    const cbParam = searchParams.get("cbStrategy");
+    const cbStrategy: WflStrikeCbStrategy =
+      cbParam === "most-won" || cbParam === "stratified-3" ? cbParam : "adaptive-cb";
 
     const slipsParam = Number(searchParams.get("slips") || 10);
     const slipCount: WflStrikeSlipTier =
@@ -58,6 +64,7 @@ export async function GET(request: NextRequest) {
     const data = runWinForLife6of6StrikeEngine(draws, {
       mode,
       slipCount,
+      cbStrategy,
       includeAudit
     });
 

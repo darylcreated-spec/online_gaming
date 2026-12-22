@@ -38,6 +38,15 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
+  "v4-forensic-rrf": {
+    title: "V4 Forensic-RRF",
+    badge: "#1 LIVE 141%",
+    subtitle: "40% Forensic + 40% RRF-6 + 20% SureCall/Standard Split-HC (r=+0.569, -Lag-9/-23)",
+    activeClass:
+      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.28)]",
+    titleClass: "text-emerald-300",
+    badgeClass: "bg-emerald-500/25 text-emerald-200"
+  },
   rrf6: {
     title: "V3 RRF-6 Consensus",
     badge: "V3 #1 4/5+",
@@ -87,7 +96,7 @@ const MODE_META: Record<
 
 export default function CashPot5of5StrikePanel() {
   const [data, setData] = useState<CashPot5of5StrikeOutput | null>(null);
-  const [mode, setMode] = useState<StrikeOverlapMode>("rrf6");
+  const [mode, setMode] = useState<StrikeOverlapMode>("v4-forensic-rrf");
   const [slipCount, setSlipCount] = useState<StrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -131,7 +140,7 @@ export default function CashPot5of5StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("rrf6", 10, true);
+    fetchStrikeData("v4-forensic-rrf", 10, true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: StrikeOverlapMode) => {
@@ -215,18 +224,29 @@ export default function CashPot5of5StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Strike Engine v3
+                5/5 Strike Engine v4
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Auto-Locked 24/7
               </span>
               <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-200 text-[11px] font-mono font-bold">
-                Target Draw #{data.nextTargetDrawNumber}
+                Target #{data.nextTargetDrawNumber} ({data.nextTargetDayLabel} {data.nextTargetDrawDate})
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-mono font-black ${
+                  data.nextTargetIsSureCall
+                    ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
+                    : "bg-slate-800/80 border-slate-600/60 text-slate-300"
+                }`}
+              >
+                {data.nextTargetIsSureCall
+                  ? "SURE CALL 2x–4x NIGHT (Scale Stake)"
+                  : "STANDARD NIGHT (Keep Stake Lean · Sure Call Mon/Thu/Sat)"}
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Cash Pot 5/5 RRF-6 Super-Consensus &amp; Tri-Manifold v3 Engine
+              Cash Pot 5/5 V4 Forensic-RRF &amp; SureCall/Standard Regime Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               Pure 5/5 ball-hit engine operating directly across all{" "}
@@ -274,14 +294,14 @@ export default function CashPot5of5StrikePanel() {
           </div>
         </div>
 
-        {/* 5-Mode Strategy Architecture Selector */}
+        {/* 6-Mode Strategy Architecture Selector */}
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              5/5 Hunting Architecture (5 Orthogonal Modes)
+              5/5 Hunting Architecture (6 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
-              {(["rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {(["v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;

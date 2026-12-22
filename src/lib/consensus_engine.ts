@@ -19,7 +19,6 @@ import {
   TrevorHistoricalDraw
 } from "@/lib/trevor_engine";
 import { executeCashPotForensicEngine } from "@/lib/cashpot_forensic_engine";
-import { computeCashPotQuant100Engine } from "@/lib/cashpot_quant100_engine";
 import { CashPotDiffEngine } from "@/lib/cashpot_diff20_engine";
 import { executeLottoForensicEngine } from "@/lib/lotto_forensic_engine";
 import { runLottoPlus5of5StrikeEngine } from "@/lib/lotto_5of5_strike_engine";
@@ -38,9 +37,7 @@ import { computePick4Quant100Engine } from "@/lib/pick4_quant100_engine";
 import { computePick4Diff9Engine } from "@/lib/pick4_diff9_engine";
 import {
   computeCashPotFormulaPick,
-  computePick4FormulaPick,
-  computePlayWheFormulaPick,
-  computeWinForLifeFormulaPick
+  computePlayWheFormulaPick
 } from "@/lib/winning_formula_engine";
 import { runFastCashEngine } from "@/lib/fastcash_engine";
 import { runCashPotRngLab } from "@/lib/cashpot_rng_lab";
@@ -1004,15 +1001,7 @@ export async function computeCrossEngineConsensus(
         num5: d.numbers[4],
         multiplier: d.bonus || 1
       }));
-      const quant = computeCashPotQuant100Engine(cpRecords, 1);
-      if (quant.theFiveQuantSets?.length) {
-        engineSummaries.push({
-          engineKey: "quant-100",
-          engineName: "Quant 100% Sieve",
-          slips: quant.theFiveQuantSets.slice(0, 5).map((s) => s.numbers),
-          primaryLabel: "5 Orthogonal CRT & Involution Sets"
-        });
-      }
+      // Pruned Cash Pot Quant 100% (28.7% 3+, only 1/150 4/5+, 38.7% blind payback) from consensus voting.
 
       const diff20 = CashPotDiffEngine.analyze(cpRecords);
       if (diff20.formulaSets?.length) {
@@ -1121,16 +1110,7 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      const wf = computeWinForLifeFormulaPick(wflRecords);
-      const wfSlips = wf.wheelLines?.length ? wf.wheelLines.slice(0, 5) : wf.predictedNumbers?.length === 6 ? [wf.predictedNumbers] : [];
-      if (wfSlips.length) {
-        engineSummaries.push({
-          engineKey: "winning-formula",
-          engineName: "Winning Formula",
-          slips: wfSlips,
-          primaryLabel: "Kinematic Neighbor Wave"
-        });
-      }
+      // Pruned WFL Winning Formula (26.7% 3/6+ blind — dead last across all WFL engines) from consensus voting.
     } else if (game === "play-whe" && histDraws.length >= 20) {
       const pwDraws = histDraws.map((d) => ({
         draw_number: d.drawNumber,
@@ -1223,16 +1203,7 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      const wf = computePick4FormulaPick(p4Draws);
-      const wfSlips = wf.wheelLines?.length ? wf.wheelLines.slice(0, 4) : wf.predictedNumbers?.length === 4 ? [wf.predictedNumbers] : [];
-      if (wfSlips.length) {
-        engineSummaries.push({
-          engineKey: "winning-formula",
-          engineName: "Winning Formula",
-          slips: wfSlips,
-          primaryLabel: "4 Kinematic Digit Sets"
-        });
-      }
+      // Pruned Pick 4 Winning Formula (0/300 = 0.0% blind payback) from consensus voting.
     } else if (game === "fast-cash") {
       const fcReport = await runFastCashEngine({ depth: 200 }).catch(() => null);
       const ranked = fcReport?.nextDrawPrediction?.rankedScores;
@@ -1299,35 +1270,20 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // V4 Forensic-RRF Fusion (10): deduplicated merge of Forensic Top-5 + V3 RRF-6 Top-5
-      // Verified #1 balanced Cash Pot 10-slip engine: 86/187 (46.0%) 3/5+, 14x 4+, 1x 5/5, 71.4% 7-day freeze payback
-      if (cashPotForensicSlips.length > 0 || cpRrf6.slips.length > 0) {
-        const seenV4 = new Set<string>();
-        const v4Slips: number[][] = [];
-        for (const s of cashPotForensicSlips) {
-          const sorted = [...s].sort((a, b) => a - b);
-          const k = sorted.join("-");
-          if (!seenV4.has(k) && v4Slips.length < 10) {
-            seenV4.add(k);
-            v4Slips.push(sorted);
-          }
-        }
-        for (const s of cpRrf6.slips) {
-          const sorted = [...s.numbers].sort((a, b) => a - b);
-          const k = sorted.join("-");
-          if (!seenV4.has(k) && v4Slips.length < 10) {
-            seenV4.add(k);
-            v4Slips.push(sorted);
-          }
-        }
-        if (v4Slips.length > 0) {
-          engineSummaries.push({
-            engineKey: "strike-v4-for-rrf-10",
-            engineName: "5/5 V4 Forensic-RRF (10)",
-            slips: v4Slips,
-            primaryLabel: "10 V4 Fusion Slips (Forensic Top-5 + V3 RRF-6 Top-5 · 46.0% 3+ Blind)"
-          });
-        }
+      // V4 Forensic-RRF + SureCall/Standard Regime (10): 40% Forensic + 40% RRF-6 + 20% 3-Lens SureCall/Standard Split-HC (r=+0.569, -Lag-9/-Lag-23)
+      const cpV4 = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "v4-forensic-rrf",
+        slipCount: 10,
+        includeAudit: false
+      });
+      if (cpV4.slips.length > 0) {
+        const regTag = cpV4.nextTargetIsSureCall ? "SureCall 2x–4x" : "Standard";
+        engineSummaries.push({
+          engineKey: "strike-v4-for-rrf-10",
+          engineName: "5/5 V4 Forensic-RRF (10)",
+          slips: cpV4.slips.map((s) => s.numbers),
+          primaryLabel: `10 V4 Forensic-RRF + ${regTag} Regime Slips (Live #1 141.3% ROI)`
+        });
       }
 
       const cpGenetic = runCashPot5of5StrikeEngine(cpStrikeInput, {
@@ -1459,9 +1415,25 @@ export async function computeCrossEngineConsensus(
             cashBall: cb >= 1 && cb <= 3 ? cb : 1
           };
         });
+        const wfl3Lens = runWinForLife6of6StrikeEngine(wflStrikeInput, {
+          mode: "3lens-split",
+          slipCount: 10,
+          cbStrategy: "adaptive-cb",
+          includeAudit: false
+        });
+        if (wfl3Lens.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-wfl-3lens-10",
+            engineName: "6/6 3-Lens Split-HC (10)",
+            slips: wfl3Lens.slips.map((s) => s.numbers),
+            bonusBalls: wfl3Lens.slips.map((s) => s.cashBall),
+            primaryLabel: `10 ${wfl3Lens.nextTargetDayLabel} 3-Lens Split-HC Slips (Lag-14 + Mirror-29 · Adaptive CB)`
+          });
+        }
         const wflFusion = runWinForLife6of6StrikeEngine(wflStrikeInput, {
           mode: "jackpot-fusion",
           slipCount: 10,
+          cbStrategy: "adaptive-cb",
           includeAudit: false
         });
         if (wflFusion.slips.length > 0) {
@@ -1470,12 +1442,13 @@ export async function computeCrossEngineConsensus(
             engineName: "6/6 Jackpot-Fusion (10)",
             slips: wflFusion.slips.map((s) => s.numbers),
             bonusBalls: wflFusion.slips.map((s) => s.cashBall),
-            primaryLabel: `10 Calibrated Fusion Slips (RRF + Direct 376k Sniper + Shield · Most-Won CB 0${wflFusion.mostWonCashBall})`
+            primaryLabel: `10 Calibrated Fusion Slips (RRF + Direct 376k Sniper + Shield · Adaptive CB)`
           });
         }
         const wflSniper = runWinForLife6of6StrikeEngine(wflStrikeInput, {
           mode: "direct-sniper",
           slipCount: 15,
+          cbStrategy: "adaptive-cb",
           includeAudit: false
         });
         if (wflSniper.slips.length > 0) {
@@ -1484,7 +1457,7 @@ export async function computeCrossEngineConsensus(
             engineName: "6/6 Direct Sniper (15)",
             slips: wflSniper.slips.map((s) => s.numbers),
             bonusBalls: wflSniper.slips.map((s) => s.cashBall),
-            primaryLabel: `15 Unconstrained Global Top-15/376,740 Slips (Most-Won CB 0${wflSniper.mostWonCashBall})`
+            primaryLabel: `15 Unconstrained Global Top-15/376,740 Slips (Adaptive CB)`
           });
         }
       }
@@ -1557,7 +1530,21 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-p4-sniper-5",
             engineName: "4/4 OMNI-BOX Sniper (5)",
             slips: omni5.slips.map((s) => s.digits),
-            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 107.3% Blind ROI)`
+            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 103.8% Blind ROI)`
+          });
+        }
+
+        const p4ThreeLens5 = runPick4OmniBoxEngine(p4OmniInput, {
+          mode: "3lens-dual",
+          slipCount: 5,
+          includeAudit: false
+        });
+        if (p4ThreeLens5.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-p4-3lens-5",
+            engineName: "4/4 3-Lens Dual-Class (5)",
+            slips: p4ThreeLens5.slips.map((s) => s.digits),
+            primaryLabel: `3x 24-Way ($200) + 2x 12-Way ($400) Anti-Lag-4 M9 & Lag-8 Boxes`
           });
         }
       }
