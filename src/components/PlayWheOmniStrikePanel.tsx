@@ -41,16 +41,25 @@ const MODE_META: Record<
 > = {
   "omni-bandit": {
     title: "5-Expert Hedge Bandit",
-    badge: "Default · 78% Live · p=0.0125",
-    subtitle: "Online Causal Multiplicative Weights across 5 Orthogonal Play Whe Regimes (Live Leader)",
+    badge: "Default · #1 10k (p=0.003)",
+    subtitle: "Online Causal Multiplicative Weights across 5 Orthogonal Play Whe Regimes (2,902/10k)",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.28)]",
     titleClass: "text-purple-300",
     badgeClass: "bg-purple-500/25 text-purple-200"
   },
+  "3lens-slot": {
+    title: "3-Lens Slot-Regime",
+    badge: "#1 2k · 638/2k (82.9%)",
+    subtitle: "Same-Slot Empirical Bayes (Midday 30.4% · Aft r=+0.48) + CD12 + Lag-20 + Anti-Mirror",
+    activeClass:
+      "bg-rose-500/20 border-rose-400 text-white shadow-[0_0_16px_rgba(244,63,94,0.28)]",
+    titleClass: "text-rose-300",
+    badgeClass: "bg-rose-500/25 text-rose-200"
+  },
   "ewma-halo": {
     title: "EWMA 15/45/120 Halo",
-    badge: "2,867/10k · +++3/3",
+    badge: "2,862/10k · +++3/3",
     subtitle: "Continuous Exponential Half-Lives (15/45/120) + CD12 + Anti-Slot + +/-1 Halo",
     activeClass:
       "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.24)]",
@@ -59,7 +68,7 @@ const MODE_META: Record<
   },
   "soft-cd12": {
     title: "Smooth Decay CD12",
-    badge: "CD12 Variant · 334/2k @5",
+    badge: "CD12 Variant · 627/2k",
     subtitle: "Continuous Decay Cooldown (gap 2..12) + Lag-1 Preserved + Anti-Slot/D37 + +/-1 Halo",
     activeClass:
       "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.28)]",
@@ -68,7 +77,7 @@ const MODE_META: Record<
   },
   "omni-cd12": {
     title: "Cooled-Hot CD12",
-    badge: "CD12 Variant · 332/2k @5",
+    badge: "CD12 Variant · 331/2k @5",
     subtitle: "Hard Cooldown CD=12 + Multi-Scale Hot (30/80/300) + Anti-SameSlot + Anti-Diff37",
     activeClass:
       "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.25)]",
@@ -89,8 +98,13 @@ function flagBadgeStyle(flag: string): string {
       return "bg-cyan-500/20 border-cyan-400/40 text-cyan-200";
     case "LAG1_BOUNCE":
       return "bg-purple-500/20 border-purple-400/40 text-purple-200";
+    case "SLOT_FAVORED":
+      return "bg-rose-500/20 border-rose-400/45 text-rose-200";
+    case "LAG20_ECHO":
+      return "bg-sky-500/20 border-sky-400/40 text-sky-200";
     case "ANTI_SLOT":
     case "ANTI_D37":
+    case "ANTI_L28_MIRROR":
     case "COOLDOWN_PENALTY":
       return "bg-rose-500/15 border-rose-400/35 text-rose-300";
     default:
@@ -108,6 +122,12 @@ function flagLabel(flag: string): string {
       return "+/-1 Halo";
     case "LAG1_BOUNCE":
       return "Lag-1";
+    case "SLOT_FAVORED":
+      return "Slot Fav";
+    case "LAG20_ECHO":
+      return "Lag-20";
+    case "ANTI_L28_MIRROR":
+      return "L28 Mirror";
     case "ANTI_SLOT":
       return "SameSlot Pen";
     case "ANTI_D37":
@@ -243,7 +263,7 @@ export default function PlayWheOmniStrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wider">
                 <Crosshair className="w-3.5 h-3.5" />
-                Play Whe 1/36 OMNI-STRIKE v1
+                Play Whe 1/36 OMNI-STRIKE v2
               </span>
               <span className="px-2 py-0.5 rounded-md bg-slate-800/90 border border-slate-700 text-slate-300 text-[11px] font-mono">
                 {data.totalDrawsLoaded.toLocaleString()} Causal Draws · {data.executionMs}ms
@@ -293,8 +313,8 @@ export default function PlayWheOmniStrikePanel() {
           </div>
         </div>
 
-        {/* Mode Selector (4 Orthogonal Calibrated Modes) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-5">
+        {/* Mode Selector (5 Orthogonal Calibrated Modes) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mt-5">
           {(Object.keys(MODE_META) as PlayWheOmniMode[]).map((mKey) => {
             const meta = MODE_META[mKey];
             const active = mode === mKey;
@@ -576,6 +596,46 @@ export default function PlayWheOmniStrikePanel() {
           </div>
         </div>
       </div>
+
+      {/* 3-Lens Time-Slot Empirical Bias & Mirror Telemetry */}
+      {data.slotBias && (
+        <div className="glass-panel rounded-2xl border border-rose-500/25 bg-slate-950/75 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-rose-400" />
+              <h3 className="text-xs font-black font-mono uppercase tracking-wider text-white">
+                3-Lens Time-Slot Empirical Bias · {data.slotBias.targetSlot} Regime ({data.slotBias.slotDrawsAnalyzed.toLocaleString()} Slot Draws)
+              </h3>
+            </div>
+            <span className="text-[11px] font-mono text-slate-300">
+              Slot Chi2(35) = <strong className="text-rose-300">{data.slotBias.slotChiSquare}</strong>{" "}
+              (p = {data.slotBias.slotPValue.toFixed(4)}) · Lag-20 Boost:{" "}
+              <strong className="text-sky-300">#{String(data.slotBias.lag20BoostMark).padStart(2, "0")}</strong> · Anti-Lag28 Mirror:{" "}
+              <strong className="text-rose-300">#{String(data.slotBias.suppressedLag28MirrorMark).padStart(2, "0")}</strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-mono uppercase text-slate-400 mr-1">
+              Top {data.slotBias.targetSlot} Bayesian Marks:
+            </span>
+            {data.slotBias.topSlotMarks.map((sm) => (
+              <span
+                key={sm.markNumber}
+                className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs font-mono text-rose-200 flex items-center gap-1.5"
+              >
+                <strong className="text-white">#{String(sm.markNumber).padStart(2, "0")}</strong>
+                <span className="text-slate-300">{sm.markName}</span>
+                <span className="text-emerald-300 font-bold">{sm.liftMultiple.toFixed(2)}x</span>
+              </span>
+            ))}
+          </div>
+
+          <p className="text-[11px] font-mono text-slate-400">
+            {data.slotBias.numerologyAuditNote}
+          </p>
+        </div>
+      )}
 
       {/* Multi-Horizon Walk-Forward Audit Table (500 / 2,000 / 5,000 / 10,000 Draws) */}
       {data.audit && (

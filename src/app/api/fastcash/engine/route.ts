@@ -8,11 +8,11 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const depthParam = parseInt(searchParams.get("depth") || "200", 10);
-    const limitParam = parseInt(searchParams.get("limit") || "6000", 10);
+    const limitParam = parseInt(searchParams.get("limit") || "15000", 10);
 
     const report = await runFastCashEngine({
       depth: Number.isFinite(depthParam) ? depthParam : 200,
-      limit: Number.isFinite(limitParam) ? limitParam : 6000
+      limit: Number.isFinite(limitParam) ? limitParam : 15000
     });
 
     return NextResponse.json(report, { headers: { "Cache-Control": "no-store" } });

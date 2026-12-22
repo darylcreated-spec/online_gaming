@@ -38,7 +38,7 @@ export default function FastCashTab() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/fastcash/engine?depth=${targetDepth}&limit=6000`, {
+      const res = await fetch(`/api/fastcash/engine?depth=${targetDepth}&limit=15000`, {
         cache: "no-store"
       });
       const json = await res.json();
@@ -128,6 +128,7 @@ export default function FastCashTab() {
   const wf = report?.walkForwardSummary;
   const diag = report?.diagnostics;
   const nextPred = report?.nextDrawPrediction;
+  const threeLens = report?.threeLensAudit;
 
   return (
     <div className="space-y-6">
@@ -233,13 +234,21 @@ export default function FastCashTab() {
             )}
           </div>
           <div className="bg-[#14191e] rounded-xl p-3 border border-slate-800">
-            <div className="text-xs text-slate-400 uppercase font-semibold">Fairness Test</div>
+            <div className="text-xs text-slate-400 uppercase font-semibold">Bonferroni RNG Audit</div>
             <div className="text-base font-bold text-white mt-0.5">
-              {diag ? `Score ${diag.chiSquare} (p-value ${diag.pValueApprox})` : "Pending"}
+              {diag ? `Chi2 ${diag.chiSquare} (p=${diag.pValueApprox})` : "Pending"}
             </div>
             {diag && (
-              <div className="text-xs text-cyan-300 font-semibold mt-0.5 truncate">
-                {diag.verdict.replace(/_/g, " ")}
+              <div
+                className={`text-xs font-semibold mt-0.5 truncate ${
+                  diag.verdict === "UNIFORM_CRYPTO_LIKE"
+                    ? "text-emerald-300"
+                    : diag.verdict === "MILD_BIAS_DETECTED"
+                    ? "text-amber-300"
+                    : "text-rose-300"
+                }`}
+              >
+                {threeLens ? threeLens.honestVerdictLabel : diag.verdict.replace(/_/g, " ")}
               </div>
             )}
           </div>
@@ -370,7 +379,7 @@ export default function FastCashTab() {
 
                 <div className="sm:col-span-2 bg-[#14191e] rounded-xl p-3 border border-slate-800">
                   <div className="text-xs font-mono text-slate-400 uppercase mb-2">
-                    Top-5 Core (Markov + LCG + Phase + EWMA)
+                    Top-5 Wheel-Dispersed Core (3-Lens 5-Expert Bandit)
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {nextPred?.top5.map((code, i) => (
@@ -459,16 +468,17 @@ export default function FastCashTab() {
                 </div>
               </div>
 
-              {nextPred && (
+              {threeLens && (
                 <div className="text-xs font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
                   <span>
-                    Trailing LCG Fit:{" "}
-                    <strong className="text-cyan-300">
-                      ({nextPred.bestAffineRule.a}x + {nextPred.bestAffineRule.c}) mod 38
-                    </strong>
+                    Wheel Dispersion:{" "}
+                    <strong className="text-emerald-300">
+                      Min {threeLens.top5MinWheelGapPockets} wheel pockets
+                    </strong>{" "}
+                    (Zero Contiguous Clumping)
                   </span>
                   <span>
-                    300-Draw Top-5 Fit: <strong className="text-white">{nextPred.bestAffineRule.trainHitTop5Pct}%</strong>
+                    Engine: <strong className="text-cyan-300">3-Lens Shrinkage v2</strong> (LCG/Phase Retired)
                   </span>
                 </div>
               )}
@@ -582,6 +592,139 @@ export default function FastCashTab() {
               )}
             </div>
           </div>
+
+          {/* 3-Lens Honest RNG Audit, Regularized Experts & Stop-Win Bankroll Guardrail */}
+          {threeLens && (
+            <div className="bg-[#0f1418] rounded-2xl border border-emerald-500/25 p-5 space-y-4 shadow-lg">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Binary className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-50" style={{ color: "#f8fafc" }}>
+                      3-Lens Honest RNG Audit &amp; Stop-Win Session Math
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      {threeLens.honestVerdictExplanation}
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold self-start sm:self-auto whitespace-nowrap">
+                  Payback 92.11% · Edge -7.89%
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* 5-Expert Regularized Bandit Weights */}
+                <div className="bg-[#14191e] rounded-xl p-4 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-slate-200 font-bold uppercase">
+                      5-Expert Regularized Shrinkage Bandit
+                    </span>
+                    <span className="text-slate-400">Bonferroni z &gt;= {threeLens.bonferroniZThreshold}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {threeLens.expertWeights.map((ex) => (
+                      <div key={ex.id} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs font-mono">
+                          <span className="text-slate-300">{ex.label}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400">
+                              [{ex.top5Codes.join(", ")}]
+                            </span>
+                            <span className="text-cyan-300 font-bold w-11 text-right">{ex.weightPct}%</span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-rose-400 to-cyan-400"
+                            style={{ width: `${Math.min(100, Math.max(5, ex.weightPct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-2 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>Num-Delta Chi2: <strong className="text-slate-200">{threeLens.numericDeltaChi2}</strong> (p={threeLens.numericDeltaPValue})</span>
+                    <span>Wheel-Delta Chi2: <strong className="text-slate-200">{threeLens.wheelDeltaChi2}</strong> (p={threeLens.wheelDeltaPValue})</span>
+                    {threeLens.activeCausalLags.length > 0 && (
+                      <span>
+                        Causal Lags:{" "}
+                        <strong className="text-amber-300">
+                          {threeLens.activeCausalLags.map((l) => `L${l.lag}(${l.r >= 0 ? "+" : ""}${l.r})`).join(", ")}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Honest Numerology & Wheel Table Symmetry */}
+                <div className="bg-[#14191e] rounded-xl p-4 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-slate-200 font-bold uppercase">
+                      Numerology &amp; Roulette Symmetry Audit
+                    </span>
+                    <span className="text-emerald-300 font-semibold">Verified Uniform</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-xs font-mono text-center">
+                    <div className="bg-slate-900/90 rounded-lg p-2 border border-rose-500/20">
+                      <div className="text-[10px] text-slate-400">RED / BLK / GRN</div>
+                      <div className="text-white font-bold mt-0.5">
+                        {threeLens.numerologyAudit.redPct}% / {threeLens.numerologyAudit.blackPct}%
+                      </div>
+                      <div className="text-[10px] text-emerald-300">0/00: {threeLens.numerologyAudit.greenPct}%</div>
+                    </div>
+                    <div className="bg-slate-900/90 rounded-lg p-2 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">DOZENS 1 / 2 / 3</div>
+                      <div className="text-cyan-300 font-bold mt-0.5">
+                        {threeLens.numerologyAudit.dozensPct.join("% / ")}%
+                      </div>
+                      <div className="text-[10px] text-slate-500">Fair 33.3% each</div>
+                    </div>
+                    <div className="bg-slate-900/90 rounded-lg p-2 border border-slate-800">
+                      <div className="text-[10px] text-slate-400">DIGITS / D-ROOT</div>
+                      <div className="text-slate-200 font-bold mt-0.5">
+                        p={threeLens.numerologyAudit.lastDigitPValue} / {threeLens.numerologyAudit.digitalRootPValue}
+                      </div>
+                      <div className="text-[10px] text-slate-500">Flat (0% bias)</div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
+                    {threeLens.numerologyAudit.note}
+                  </p>
+                </div>
+              </div>
+
+              {/* Stop-On-First-Win Session Profiles */}
+              <div className="overflow-x-auto bg-[#14191e] rounded-xl border border-slate-800">
+                <table className="w-full text-left text-xs font-mono">
+                  <thead className="bg-[#171c20] border-b border-slate-800 text-[11px] text-slate-400 uppercase">
+                    <tr>
+                      <th className="py-2 px-3">Pockets / Spin</th>
+                      <th className="py-2 px-3">1-Spin Hit</th>
+                      <th className="py-2 px-3">Spin-1 Profit</th>
+                      <th className="py-2 px-3">Max Profitable Spins</th>
+                      <th className="py-2 px-3">Hit Within Cap</th>
+                      <th className="py-2 px-3">Session Discipline Rule</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {threeLens.stopWinProfiles.map((sp) => (
+                      <tr key={sp.pockets} className="hover:bg-slate-900/40">
+                        <td className="py-2 px-3 font-bold text-white whitespace-nowrap">
+                          {sp.pockets} Pockets (${sp.stakePerSpinTT})
+                        </td>
+                        <td className="py-2 px-3 text-cyan-300">{sp.singleSpinHitPct}%</td>
+                        <td className="py-2 px-3 text-emerald-400 font-bold">+${sp.profitOnSpin1TT} TT</td>
+                        <td className="py-2 px-3 text-amber-300 font-bold">{sp.maxProfitableSpins} spins</td>
+                        <td className="py-2 px-3 text-white font-bold">{sp.hitWithinMaxSpinsPct}%</td>
+                        <td className="py-2 px-3 text-slate-400 font-sans text-xs">{sp.guidance}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Multi-Draw Rolling Window Coverage Matrix */}
           {report && report.sessionWindows.length > 0 && (

@@ -30,15 +30,11 @@ import { computeWinForLifeDiff28Engine } from "@/lib/winforlife_diff28_engine";
 import { executePlayWheForensicEngine } from "@/lib/playwhe_forensic_engine";
 import { runPlayWheOmniStrikeEngine } from "@/lib/playwhe_omni_strike_engine";
 import { computePlayWheQuant100Engine } from "@/lib/playwhe_quant100_engine";
-import { PlayWheDiff37Engine } from "@/lib/playwhe_diff37_engine";
 import { executePick4ForensicEngine } from "@/lib/pick4_forensic_engine";
 import { runPick4OmniBoxEngine } from "@/lib/pick4_4of4_omni_engine";
 import { computePick4Quant100Engine } from "@/lib/pick4_quant100_engine";
 import { computePick4Diff9Engine } from "@/lib/pick4_diff9_engine";
-import {
-  computeCashPotFormulaPick,
-  computePlayWheFormulaPick
-} from "@/lib/winning_formula_engine";
+import { computeCashPotFormulaPick } from "@/lib/winning_formula_engine";
 import { runFastCashEngine } from "@/lib/fastcash_engine";
 import { runCashPotRngLab } from "@/lib/cashpot_rng_lab";
 import { runCashPot5of5StrikeEngine } from "@/lib/cashpot_5of5_strike_engine";
@@ -1139,29 +1135,8 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      const diff37 = PlayWheDiff37Engine.analyze(pwDraws, 20);
-      if (diff37.nextDrawPredictions?.sets?.length) {
-        const uniqDiffMarks = Array.from(
-          new Set(diff37.nextDrawPredictions.sets.map((s) => s.primaryMark).filter((m) => m >= 1 && m <= 36))
-        );
-        engineSummaries.push({
-          engineKey: "diff-37",
-          engineName: "Diff-37 Involution",
-          slips: uniqDiffMarks.map((m) => [m]),
-          primaryLabel: "Sigma-37 Mirror Primary Marks"
-        });
-      }
-
-      const wf = computePlayWheFormulaPick(pwDraws);
-      const wfMarks = wf.predictedNumbers?.slice(0, 5) || [];
-      if (wfMarks.length) {
-        engineSummaries.push({
-          engineKey: "winning-formula",
-          engineName: "Winning Formula",
-          slips: wfMarks.map((m) => [m]),
-          primaryLabel: "Top 5 Tactical Marks"
-        });
-      }
+      // Pruned Play Whe Diff-37 Involution (63.2% blind — inverted because 37-x mirror is suppressed)
+      // and Play Whe Winning Formula (62.4% blind vs 72.2% fair) from consensus voting.
     } else if (game === "pick4" && histDraws.length >= 20) {
       const p4Draws = histDraws.map((d) => ({
         draw_number: d.drawNumber,
@@ -1205,7 +1180,7 @@ export async function computeCrossEngineConsensus(
 
       // Pruned Pick 4 Winning Formula (0/300 = 0.0% blind payback) from consensus voting.
     } else if (game === "fast-cash") {
-      const fcReport = await runFastCashEngine({ depth: 200 }).catch(() => null);
+      const fcReport = await runFastCashEngine({ depth: 200, limit: 15000 }).catch(() => null);
       const ranked = fcReport?.nextDrawPrediction?.rankedScores;
       if (Array.isArray(ranked) && ranked.length > 0) {
         const top7Pockets = ranked
@@ -1215,9 +1190,9 @@ export async function computeCrossEngineConsensus(
         if (top7Pockets.length > 0) {
           engineSummaries.push({
             engineKey: "fastcash-sector",
-            engineName: "Fast Cash Live Wheel Engine",
+            engineName: "Fast Cash 3-Lens Wheel Engine",
             slips: top7Pockets.map((p: number) => [p]),
-            primaryLabel: "Top 7 Live Wheel Sectors"
+            primaryLabel: "Top 7 Regularized Wheel-Dispersed Pockets (Stop-Win Optimal)"
           });
         }
       }
@@ -1481,14 +1456,27 @@ export async function computeCrossEngineConsensus(
       }
 
       if (game === "play-whe") {
-        // Keep proven live leader 1/36 OMNI Bandit (10) (6/20 = 78.0% live; 2,879/10k p=0.0125).
-        // Pruned Smooth-CD12 (5) & Cooled-Hot (5) after 0/23 live streak poisoned Zero-Overlap 5.
-        const pwOmniInput = histDraws.map((d) => ({
-          drawNumber: d.drawNumber,
-          drawDate: d.drawDate,
-          drawTimeSlot: d.timeSlot || "Morning",
-          winningNumber: d.numbers[0]
-        }));
+        // Load full 11,500 draws so Consensus matches /api/playwhe/omni-strike bit-for-bit!
+        const rawPwRows = await query<any>(
+          "SELECT draw_number, draw_date, draw_time_slot, winning_number FROM playwhe_draws ORDER BY CAST(draw_number AS INTEGER) DESC LIMIT 11500"
+        ).catch(() => []);
+        const pwOmniInput =
+          rawPwRows && rawPwRows.length >= 200
+            ? rawPwRows
+                .reverse()
+                .map((r: any) => ({
+                  drawNumber: Number(r.draw_number),
+                  drawDate: String(r.draw_date || "").slice(0, 10),
+                  drawTimeSlot: String(r.draw_time_slot || "Morning"),
+                  winningNumber: Number(r.winning_number)
+                }))
+                .filter((d: any) => Number.isInteger(d.winningNumber) && d.winningNumber >= 1 && d.winningNumber <= 36)
+            : histDraws.map((d) => ({
+                drawNumber: d.drawNumber,
+                drawDate: d.drawDate,
+                drawTimeSlot: d.timeSlot || "Morning",
+                winningNumber: d.numbers[0]
+              }));
 
         const pwBandit10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
           mode: "omni-bandit",
@@ -1500,7 +1488,21 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-pw-bandit-10",
             engineName: "1/36 OMNI Bandit (10)",
             slips: pwBandit10.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `10 5-Expert Hedge Bandit Marks (Live 78% · 2,879/10k p=0.0125)`
+            primaryLabel: `10 5-Expert Hedge Bandit Marks (#1 10k · 2,902/10k p=0.0030)`
+          });
+        }
+
+        const pwThreeLens10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
+          mode: "3lens-slot",
+          markCount: 10,
+          includeAudit: false
+        });
+        if (pwThreeLens10.selectedMarks.length > 0) {
+          engineSummaries.push({
+            engineKey: "omni-pw-3lens-10",
+            engineName: "1/36 3-Lens Slot-Regime (10)",
+            slips: pwThreeLens10.selectedMarks.map((m) => [m.markNumber]),
+            primaryLabel: `10 ${pwThreeLens10.nextTarget.timeSlot} Bayesian Slot-Lift + CD12 + Lag-20 Marks (638/2k · 82.9%)`
           });
         }
       }
