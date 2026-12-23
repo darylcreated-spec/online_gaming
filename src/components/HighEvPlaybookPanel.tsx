@@ -472,7 +472,9 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
           </div>
 
           <p className="text-xs text-slate-400 font-sans leading-relaxed">
-            Real tracked draws show <strong className="text-slate-200">4× higher returns</strong> on multiplier nights. Save big Cash Pot plays for Mon, Thu &amp; Sat.
+            Real tracked draws show{" "}
+            <strong className="text-slate-200">4× higher returns</strong>{" "}
+            on multiplier nights. Save big Cash Pot plays for Mon, Thu &amp; Sat.
           </p>
         </div>
       </div>
@@ -578,7 +580,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                         >
                           {pad2(mk.num)}
                         </span>
-                        <span className="text-[10px] font-sans font-semibold text-slate-300 leading-tight line-clamp-1">
+                        <span className="text-[10px] font-sans font-semibold text-slate-300 leading-tight line-clamp-2 min-h-[24px] flex items-center">
                           {mk.name}
                         </span>
                       </div>
