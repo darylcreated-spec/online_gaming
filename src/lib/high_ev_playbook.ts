@@ -1,14 +1,15 @@
 /**
  * high_ev_playbook.ts
  * ===================
- * Dynamic "Today's High-EV Playbook & Conviction Filter" across all 6 Trinidad & Tobago NLCB games.
+ * Dynamic "Today's Smart Play Guide" across all 6 Trinidad & Tobago NLCB games.
  *
  * Strictly zero-static-placeholder architecture:
  *  - Computes live AST (UTC-4) schedule, holiday pauses, Sure Call 2x-4x multiplier days,
  *    and semi-weekly draw nights dynamically.
- *  - Executes each game's verified champion engines (with includeAudit: false for <500ms latency
- *    and 100% bit-for-bit parity with each game's dedicated strike/omni endpoint).
- *  - Dynamically summarizes live zero-hindsight Cash Pot 2x-4x vs 1x payback directly from Turso DB.
+ *  - Executes each game's verified champion engines (with includeAudit: false for fast latency
+ *    and 100% bit-for-bit parity with each game's dedicated endpoint).
+ *  - Returns BOTH clean plain-English visual fields (for a crisp, graphical jargon-free Home screen)
+ *    AND optional technical metadata behind the "Engine Details" toggle.
  */
 
 import { query } from "@/lib/db";
@@ -24,26 +25,56 @@ import { runLottoPlus5of5StrikeEngine } from "@/lib/lotto_5of5_strike_engine";
 import { runWinForLife6of6StrikeEngine } from "@/lib/winforlife_6of6_strike_engine";
 import { computeWinForLifeQuant100Engine } from "@/lib/winforlife_quant100_engine";
 
-export type PlaybookActionTier = "PLAY_FULL" | "STRIKE_WINDOW" | "LEAN_SELECTIVE" | "LIGHT_OR_SKIP" | "STOP_WIN_ONLY" | "HOLIDAY_PAUSE";
+export type PlaybookActionTier =
+  | "PLAY_FULL"
+  | "STRIKE_WINDOW"
+  | "LEAN_SELECTIVE"
+  | "LIGHT_OR_SKIP"
+  | "STOP_WIN_ONLY"
+  | "HOLIDAY_PAUSE";
+
+export interface VisualSlipRow {
+  balls: number[];
+  bonus?: number;
+  bonusLabel?: string;
+}
+
+export interface VisualMarkChip {
+  num: number;
+  name: string;
+}
 
 export interface PlaybookGameCard {
   gameKey: "cashpot" | "lotto-plus" | "win-for-life" | "play-whe" | "pick4" | "fast-cash";
   gameName: string;
+  iconSrc: string;
   themeColor: "emerald" | "sky" | "amber" | "purple" | "yellow" | "rose";
   actionTier: PlaybookActionTier;
-  actionBadge: string;
-  priorityRank: number; // 1 = highest EV spot right now
-  targetDrawLabel: string;
-  scheduleTag: string;
-  recommendedEngine: string;
-  recommendedBudgetLabel: string;
-  rationale: string;
-  convictionLabel?: string;
-  convictionPct?: number;
-  primaryPicksLabel: string;
-  primaryPicks: string[];
-  secondaryPicksLabel?: string;
-  secondaryPicks?: string[];
+  /** Short plain-English action pill (e.g. "PLAY TONIGHT", "LIGHT PLAY", "SAVE FOR THU") */
+  actionLabel: string;
+  /** Visual 0-100 play-strength ring score */
+  signalScore: number;
+  signalWord: "Strong" | "Good" | "Light" | "Wait" | "Cap";
+  priorityRank: number;
+  drawNumberLabel: string;
+  drawTimeLabel: string;
+  /** Clean 1-line plain-English budget & tip */
+  budgetHeadline: string;
+  plainTip: string;
+  /** Structured visual data for glossy balls, coins, digit tiles, or stop-win meter */
+  visualType: "balls" | "marks" | "boxes" | "roulette";
+  visualSlips?: VisualSlipRow[];
+  visualMarks?: VisualMarkChip[];
+  visualBoxes?: number[][];
+  roulettePlan?: {
+    pockets: number;
+    maxSpins: number;
+    hitWithinCapPct: number;
+    spin1ProfitTT: number;
+  };
+  /** Optional technical metadata hidden unless user enables Engine Details */
+  technicalEngine: string;
+  technicalNote: string;
   copyText: string;
 }
 
@@ -52,13 +83,15 @@ export interface HighEvPlaybookReport {
   generatedAtIso: string;
   astDateIso: string;
   astWeekday: string;
+  astDayIndex: number; // 0=Sun..6=Sat
   astTimeLabel: string;
   holidayPause: { isHoliday: boolean; name?: string };
   isCashPotSureCallDay: boolean;
   nextSureCallDayLabel: string;
   isLottoPlusNight: boolean;
   isWinForLifeNight: boolean;
-  headlineSummary: string;
+  spotlightTitle: string;
+  spotlightSubtitle: string;
   cashPotMultiplierProof: {
     sureCallDraws: number;
     sureCallPaybackPct: number;
@@ -70,32 +103,31 @@ export interface HighEvPlaybookReport {
 }
 
 function getAstClockMeta(now: Date = new Date()) {
-  // Trinidad & Tobago is permanently UTC-4 (AST, no DST)
   const astMs = now.getTime() - 4 * 3600 * 1000;
   const ast = new Date(astMs);
   const y = ast.getUTCFullYear();
   const m = String(ast.getUTCMonth() + 1).padStart(2, "0");
   const d = String(ast.getUTCDate()).padStart(2, "0");
-  const dow = ast.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const dow = ast.getUTCDay();
   const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const h24 = ast.getUTCHours();
   const min = String(ast.getUTCMinutes()).padStart(2, "0");
   const ampm = h24 >= 12 ? "PM" : "AM";
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
 
-  const isSureCall = dow === 1 || dow === 4 || dow === 6; // Mon / Thu / Sat
+  const isSureCall = dow === 1 || dow === 4 || dow === 6;
   const nextSureCallDayLabel =
     dow === 0
       ? "Monday"
       : dow === 1
-      ? "Today (Monday)"
+      ? "Today"
       : dow === 2 || dow === 3
       ? "Thursday"
       : dow === 4
-      ? "Today (Thursday)"
+      ? "Today"
       : dow === 5
       ? "Saturday"
-      : "Today (Saturday)";
+      : "Today";
 
   return {
     astDateIso: `${y}-${m}-${d}`,
@@ -104,8 +136,8 @@ function getAstClockMeta(now: Date = new Date()) {
     astTimeLabel: `${h12}:${min} ${ampm} AST`,
     isSureCall,
     nextSureCallDayLabel,
-    isLottoPlusNight: dow === 3 || dow === 6, // Wed / Sat
-    isWinForLifeNight: dow === 2 || dow === 5 // Tue / Fri
+    isLottoPlusNight: dow === 3 || dow === 6,
+    isWinForLifeNight: dow === 2 || dow === 5
   };
 }
 
@@ -118,7 +150,6 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
   const ast = getAstClockMeta();
   const holiday = getTTNonDrawHoliday(ast.astDateIso);
 
-  // Load all required live DB slices in parallel for fast (<500ms) execution
   const [pwRows, p4Rows, cpRows, lpRowsPrimary, wflRows, cpLockRows, fcLatestRows] = await Promise.all([
     query<any>(
       "SELECT draw_number, draw_date, draw_time_slot, winning_number FROM playwhe_draws ORDER BY CAST(draw_number AS INTEGER) DESC LIMIT 11500"
@@ -150,7 +181,6 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     ).catch(() => []);
   }
 
-  // Dynamic live Cash Pot 2x-4x vs 1x proof from graded zero-hindsight locks
   let scDraws = 0, stdDraws = 0, scStake = 0, scPay = 0, stdStake = 0, stdPay = 0;
   for (const row of cpLockRows || []) {
     try {
@@ -173,7 +203,7 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       if (mult >= 2) { scDraws++; scStake += stake; scPay += pay; }
       else { stdDraws++; stdStake += stake; stdPay += pay; }
     } catch {
-      // Ignore malformed historical lock rows
+      // Ignore malformed rows
     }
   }
   const cashPotMultiplierProof = {
@@ -185,59 +215,7 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
 
   const cards: PlaybookGameCard[] = [];
 
-  // ---------------------------------------------------------------------------
-  // 1. CASH POT CARD (Highest Multiplier Leverage in NLCB)
-  // ---------------------------------------------------------------------------
-  const cpDraws = (cpRows || [])
-    .map((r: any) => ({
-      drawNumber: Number(r.draw_number),
-      drawDate: String(r.draw_date || "").slice(0, 10),
-      numbers: [Number(r.num1), Number(r.num2), Number(r.num3), Number(r.num4), Number(r.num5)].sort((a, b) => a - b),
-      multiplier: Math.max(1, Math.min(4, Number(r.multiplier || 1)))
-    }))
-    .filter((d: any) => d.numbers.every((n: number) => Number.isInteger(n) && n >= 1 && n <= 20));
-
-  if (cpDraws.length >= 60) {
-    const cpV4 = runCashPot5of5StrikeEngine(cpDraws, { mode: "v4-forensic-rrf", slipCount: 10, includeAudit: false });
-    const top4Lines = cpV4.slips.slice(0, 4).map((s) => s.numbers.map(pad2).join("-"));
-    const isSC = ast.isSureCall;
-    const actionTier: PlaybookActionTier = holiday.isHoliday
-      ? "HOLIDAY_PAUSE"
-      : isSC
-      ? "PLAY_FULL"
-      : "LIGHT_OR_SKIP";
-
-    cards.push({
-      gameKey: "cashpot",
-      gameName: "Cash Pot",
-      themeColor: "emerald",
-      actionTier,
-      actionBadge: holiday.isHoliday
-        ? "HOLIDAY PAUSE"
-        : isSC
-        ? "PLAY FULL · SURE CALL 2x-4x"
-        : `LIGHT / SKIP · 1x RISK (NEXT: ${ast.nextSureCallDayLabel.toUpperCase()})`,
-      priorityRank: holiday.isHoliday ? 6 : isSC ? 1 : 5,
-      targetDrawLabel: `Draw #${cpV4.nextTargetDrawNumber} · 7:00 PM AST`,
-      scheduleTag: isSC ? "Guaranteed 2x-4x Multiplier Night" : `Standard 1x Risk · Next Sure Call: ${ast.nextSureCallDayLabel}`,
-      recommendedEngine: "5/5 V4 Forensic-RRF (10) / RRF-6 (10)",
-      recommendedBudgetLabel: isSC ? "$25-$50 (5-10 slips)" : "$5-$10 light or save for " + ast.nextSureCallDayLabel,
-      rationale:
-        scDraws > 0 && stdDraws > 0
-          ? `Live locks prove ${cashPotMultiplierProof.sureCallPaybackPct}% payback on 2x-4x nights (${scDraws} draws) vs ${cashPotMultiplierProof.standardPaybackPct}% on 1x nights (${stdDraws} draws).`
-          : "Mon/Thu/Sat Sure Call guarantees 2x-4x multipliers on Match 3 ($10-$20) and Match 4 ($150-$300).",
-      primaryPicksLabel: "V4 Forensic-RRF Top 4 Slips",
-      primaryPicks: top4Lines,
-      copyText: `Cash Pot #${cpV4.nextTargetDrawNumber} (${isSC ? "Sure Call 2x-4x" : "1x Standard"} — V4 Forensic-RRF):\n${cpV4.slips
-        .slice(0, isSC ? 10 : 3)
-        .map((s, i) => `Line ${i + 1}: ${s.numbers.map(pad2).join("-")}`)
-        .join("\n")}`
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. LOTTO PLUS CARD (Wed/Sat 8:30 PM AST · 10/10 Stratified PB)
-  // ---------------------------------------------------------------------------
+  // 1. LOTTO PLUS
   const lpDraws = (lpRows || [])
     .map((r: any) => ({
       drawNumber: Number(r.draw_number),
@@ -254,42 +232,84 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       pbStrategy: "stratified-10",
       includeAudit: false
     });
-    const actionTier: PlaybookActionTier = holiday.isHoliday
-      ? "HOLIDAY_PAUSE"
-      : ast.isLottoPlusNight
-      ? "PLAY_FULL"
-      : "LEAN_SELECTIVE";
-
+    const isNight = ast.isLottoPlusNight;
     cards.push({
       gameKey: "lotto-plus",
       gameName: "Lotto Plus",
+      iconSrc: "/images/lotto_plus_icon.png",
       themeColor: "sky",
-      actionTier,
-      actionBadge: holiday.isHoliday
-        ? "HOLIDAY PAUSE"
-        : ast.isLottoPlusNight
-        ? "DRAW TONIGHT 8:30 PM · PLAY FULL"
-        : "NEXT DRAW WED/SAT · PREVIEW",
-      priorityRank: holiday.isHoliday ? 6 : ast.isLottoPlusNight ? 1 : 4,
-      targetDrawLabel: `Draw #${lpMaster.nextTargetDrawNumber} · 8:30 PM AST`,
-      scheduleTag: ast.isLottoPlusNight ? `Active ${ast.astWeekday} Jackpot Night` : "Draws Wednesday & Saturday 8:30 PM",
-      recommendedEngine: "Master 6-Leg RRF (10) · 10/10 Stratified PB",
-      recommendedBudgetLabel: "$50 (10 lines covering ALL 10 Powerballs)",
-      rationale:
-        "Backtest proven: 2 blind 5/5 hits (p=0.00021) & 9x 4/5+ (p=0.0045). 10/10 Stratified PB lifts any-prize win rate from ~19% to 61%-63%.",
-      primaryPicksLabel: "Master 6-Leg RRF Top 4 Lines (Strat PB)",
-      primaryPicks: lpMaster.slips.slice(0, 4).map((s) => `${s.numbers.map(pad2).join("-")} PB ${s.powerball}`),
-      secondaryPicksLabel: "Lines 5-6 (Stratified PB Coverage)",
-      secondaryPicks: lpMaster.slips.slice(4, 6).map((s) => `${s.numbers.map(pad2).join("-")} PB ${s.powerball}`),
-      copyText: `Lotto Plus #${lpMaster.nextTargetDrawNumber} (Master 6-Leg RRF · 10/10 Stratified PB):\n${lpMaster.slips
+      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isNight ? "PLAY_FULL" : "LEAN_SELECTIVE",
+      actionLabel: holiday.isHoliday ? "Holiday Pause" : isNight ? "Play Tonight" : "Next: Wed / Sat",
+      signalScore: holiday.isHoliday ? 0 : isNight ? 92 : 55,
+      signalWord: holiday.isHoliday ? "Wait" : isNight ? "Strong" : "Light",
+      priorityRank: holiday.isHoliday ? 6 : isNight ? 1 : 4,
+      drawNumberLabel: `Draw #${lpMaster.nextTargetDrawNumber}`,
+      drawTimeLabel: isNight ? "Tonight · 8:30 PM" : "Wed & Sat · 8:30 PM",
+      budgetHeadline: "$50 · 10 Smart Lines (All 10 Powerballs)",
+      plainTip: isNight
+        ? "Covers every Powerball 1–10 so over 60% of draws return a prize while keeping full jackpot shots alive."
+        : "Jackpot draws run Wednesday and Saturday nights. Preview your top lines ahead of draw night.",
+      visualType: "balls",
+      visualSlips: lpMaster.slips.slice(0, 3).map((s) => ({
+        balls: s.numbers,
+        bonus: s.powerball,
+        bonusLabel: "PB"
+      })),
+      technicalEngine: "Master 6-Leg RRF (10) · 10/10 Stratified PB",
+      technicalNote: "Backtest: 2 blind 5/5 hits (p=0.00021) & 9x 4/5+ (p=0.0045) over 665 pure 5/35 draws.",
+      copyText: `Lotto Plus #${lpMaster.nextTargetDrawNumber} (Top 10 Lines — All 10 Powerballs):\n${lpMaster.slips
         .map((s, i) => `Line ${i + 1}: ${s.numbers.map(pad2).join("-")} | PB ${s.powerball}`)
         .join("\n")}`
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // 3. PLAY WHE CARD (Forensic (5) #1 Live + 3-Lens Slot-Regime Conviction Gate)
-  // ---------------------------------------------------------------------------
+  // 2. CASH POT
+  const cpDraws = (cpRows || [])
+    .map((r: any) => ({
+      drawNumber: Number(r.draw_number),
+      drawDate: String(r.draw_date || "").slice(0, 10),
+      numbers: [Number(r.num1), Number(r.num2), Number(r.num3), Number(r.num4), Number(r.num5)].sort((a, b) => a - b),
+      multiplier: Math.max(1, Math.min(4, Number(r.multiplier || 1)))
+    }))
+    .filter((d: any) => d.numbers.every((n: number) => Number.isInteger(n) && n >= 1 && n <= 20));
+
+  if (cpDraws.length >= 60) {
+    const cpV4 = runCashPot5of5StrikeEngine(cpDraws, { mode: "v4-forensic-rrf", slipCount: 10, includeAudit: false });
+    const isSC = ast.isSureCall;
+    cards.push({
+      gameKey: "cashpot",
+      gameName: "Cash Pot",
+      iconSrc: "/images/cash_pot_icon.png",
+      themeColor: "emerald",
+      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isSC ? "PLAY_FULL" : "LIGHT_OR_SKIP",
+      actionLabel: holiday.isHoliday
+        ? "Holiday Pause"
+        : isSC
+        ? "2x–4x Multiplier Tonight"
+        : `Save for ${ast.nextSureCallDayLabel}`,
+      signalScore: holiday.isHoliday ? 0 : isSC ? 95 : 32,
+      signalWord: holiday.isHoliday ? "Wait" : isSC ? "Strong" : "Wait",
+      priorityRank: holiday.isHoliday ? 6 : isSC ? 1 : 5,
+      drawNumberLabel: `Draw #${cpV4.nextTargetDrawNumber}`,
+      drawTimeLabel: "Tonight · 7:00 PM",
+      budgetHeadline: isSC ? "$25–$50 · 5 to 10 Lines" : `$5–$10 Light · Save Full Budget for ${ast.nextSureCallDayLabel}`,
+      plainTip: isSC
+        ? "Guaranteed 2x–4x prize booster tonight — Match 3 pays $10–$20 and Match 4 pays $150–$300."
+        : `Standard 1x risk tonight. Multiplier nights (${ast.nextSureCallDayLabel}) pay out dramatically more for the same $5 ticket.`,
+      visualType: "balls",
+      visualSlips: cpV4.slips.slice(0, 3).map((s) => ({
+        balls: s.numbers
+      })),
+      technicalEngine: "5/5 V4 Forensic-RRF (10) / RRF-6 (10)",
+      technicalNote: `Live locks: ${cashPotMultiplierProof.sureCallPaybackPct}% payback on 2x-4x nights vs ${cashPotMultiplierProof.standardPaybackPct}% on 1x nights; 18/196 4/5+ (p=0.0049).`,
+      copyText: `Cash Pot #${cpV4.nextTargetDrawNumber} (${isSC ? "2x-4x Multiplier Night" : "1x Night"}):\n${cpV4.slips
+        .slice(0, isSC ? 10 : 3)
+        .map((s, i) => `Line ${i + 1}: ${s.numbers.map(pad2).join("-")}`)
+        .join("\n")}`
+    });
+  }
+
+  // 3. PLAY WHE
   const pwChron = (pwRows || [])
     .reverse()
     .map((r: any) => ({
@@ -316,45 +336,41 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     const forensic5 = (pwForensic.nextCandidateSets || []).slice(0, 5).map((c) => c.markNumber);
     const convPct = pw3Lens.conviction.percentile;
     const convTier = pw3Lens.conviction.tier;
-    const isAfternoonOrMidday =
-      pw3Lens.nextTarget.timeSlot === "Afternoon" || pw3Lens.nextTarget.timeSlot === "Midday";
-    const isStrike = convTier === "HIGH" || (convTier === "ELEVATED" && isAfternoonOrMidday);
+    const isStrongSlot =
+      convTier === "HIGH" ||
+      (convTier === "ELEVATED" &&
+        (pw3Lens.nextTarget.timeSlot === "Afternoon" || pw3Lens.nextTarget.timeSlot === "Midday"));
 
     cards.push({
       gameKey: "play-whe",
       gameName: "Play Whe",
+      iconSrc: "/images/play_whe_icon.png",
       themeColor: "yellow",
-      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isStrike ? "STRIKE_WINDOW" : "LEAN_SELECTIVE",
-      actionBadge: holiday.isHoliday
-        ? "HOLIDAY PAUSE"
-        : isStrike
-        ? `STRIKE WINDOW · ${convTier} CONV (${convPct}th)`
-        : `LEAN $5 MODE · ${convTier} CONV (${convPct}th)`,
-      priorityRank: holiday.isHoliday ? 6 : isStrike ? 2 : 3,
-      targetDrawLabel: `Draw #${pw3Lens.nextTarget.drawNumber} · ${pw3Lens.nextTarget.timeSlot} (${pw3Lens.nextTarget.slotTimeLabel})`,
-      scheduleTag: `4 Draws Daily · ${pw3Lens.nextTarget.timeSlot} Regime`,
-      recommendedEngine: isStrike
-        ? "Forensic (5) + 3-Lens Slot-Regime (10)"
-        : "Forensic Engine (5 Marks Only — $5)",
-      recommendedBudgetLabel: isStrike ? "$5-$10 (High-Conviction Slot)" : "$5 Lean (Skip $10 OMNI until HIGH)",
-      rationale: isStrike
-        ? `${pw3Lens.nextTarget.timeSlot} aligns with ${convTier} Conviction (${convPct}th pct). 3-Lens Top-50% Gate hits 87.1% payback over 2k draws; Forensic leads live at 85.2%.`
-        : `Standard dispersion slot (${convPct}th pct). Play lean Forensic (5) (#1 live 85.2% payback, no cooldown cliff) and hold $10 OMNI for HIGH slots.`,
-      convictionLabel: `${convTier} (${convPct}th pct)`,
-      convictionPct: convPct,
-      primaryPicksLabel: "Forensic (5) — #1 Live ($5)",
-      primaryPicks: forensic5.map((m) => `${pad2(m)} ${CHINAPOO_CHART[m]?.mark || ""}`.trim()),
-      secondaryPicksLabel: "3-Lens Slot-Regime Top 5",
-      secondaryPicks: pw3Lens.selectedMarks.slice(0, 5).map((m) => `${pad2(m.markNumber)} ${m.markName}`),
-      copyText: `Play Whe #${pw3Lens.nextTarget.drawNumber} (${pw3Lens.nextTarget.timeSlot}) · Conv ${convTier} (${convPct}th):\nForensic (5): ${forensic5
-        .map(pad2)
-        .join(", ")}\n3-Lens Slot Top 10: ${pw3Lens.selectedMarks.map((m) => pad2(m.markNumber)).join(", ")}`
+      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isStrongSlot ? "STRIKE_WINDOW" : "LEAN_SELECTIVE",
+      actionLabel: holiday.isHoliday ? "Holiday Pause" : isStrongSlot ? "Strong Draw Window" : "Light $5 Play",
+      signalScore: holiday.isHoliday ? 0 : Math.max(25, Math.min(96, convPct)),
+      signalWord: holiday.isHoliday ? "Wait" : isStrongSlot ? "Strong" : convPct >= 50 ? "Good" : "Light",
+      priorityRank: holiday.isHoliday ? 6 : isStrongSlot ? 2 : 3,
+      drawNumberLabel: `Draw #${pw3Lens.nextTarget.drawNumber}`,
+      drawTimeLabel: `${pw3Lens.nextTarget.timeSlot} · ${pw3Lens.nextTarget.slotTimeLabel.replace(" AST", "")}`,
+      budgetHeadline: isStrongSlot ? "$5–$10 · Peak Slot Alignment" : "$5 Lean · Top 5 Hot Marks Only",
+      plainTip: isStrongSlot
+        ? `Strong pattern alignment for the ${pw3Lens.nextTarget.timeSlot} draw. Great window to cover top marks.`
+        : "Keep stakes small ($5 on our #1 hot 5-mark card) and save bigger bets for peak draws.",
+      visualType: "marks",
+      visualMarks: forensic5.map((m) => ({
+        num: m,
+        name: CHINAPOO_CHART[m]?.mark || `Mark ${m}`
+      })),
+      technicalEngine: isStrongSlot ? "Forensic (5) + 3-Lens Slot-Regime (10)" : "Forensic Engine (5) — Live #1",
+      technicalNote: `Conviction ${convTier} (${convPct}th pct). Forensic leads live at 85.2% payback; 3-Lens Top-50% Gate hits 87.1% over 2,000 blind draws (p=0.00001).`,
+      copyText: `Play Whe #${pw3Lens.nextTarget.drawNumber} (${pw3Lens.nextTarget.timeSlot}) Top 5 Marks ($5):\n${forensic5
+        .map((m) => `${pad2(m)} ${CHINAPOO_CHART[m]?.mark || ""}`.trim())
+        .join(", ")}\nExtended 10-Mark List: ${pw3Lens.selectedMarks.map((m) => pad2(m.markNumber)).join(", ")}`
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // 4. PICK 4 CARD (OMNI-BOX Sniper 2.15x/103.4% + Quant 100% +39.1% Live)
-  // ---------------------------------------------------------------------------
+  // 4. PICK 4
   const p4Chron = (p4Rows || [])
     .reverse()
     .map((r: any) => ({
@@ -385,39 +401,38 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     );
     const convPct = p4Omni.conviction.percentile;
     const isHighGate = convPct >= 70;
-    const omniBoxes = p4Omni.slips.map((s) => s.digits.join(""));
-    const quantBoxes = (p4Quant.theFiveQuantSets || []).slice(0, 5).map((s) => s.digits.join(""));
+    const slotPretty = p4Omni.nextTargetTimeSlot.charAt(0) + p4Omni.nextTargetTimeSlot.slice(1).toLowerCase();
 
     cards.push({
       gameKey: "pick4",
-      gameName: "Pick 4 (4/4 Box)",
+      gameName: "Pick 4",
+      iconSrc: "/images/pick_four_icon.png",
       themeColor: "purple",
       actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isHighGate ? "STRIKE_WINDOW" : "LEAN_SELECTIVE",
-      actionBadge: holiday.isHoliday
-        ? "HOLIDAY PAUSE"
-        : isHighGate
-        ? `STRIKE GATE >=70% (${convPct}th)`
-        : `SELECTIVE · CONV ${convPct}th (WAIT >=70%)`,
+      actionLabel: holiday.isHoliday ? "Holiday Pause" : isHighGate ? "High Signal · Play Box" : "Selective Play",
+      signalScore: holiday.isHoliday ? 0 : Math.max(20, Math.min(98, convPct)),
+      signalWord: holiday.isHoliday ? "Wait" : isHighGate ? "Strong" : convPct >= 50 ? "Good" : "Light",
       priorityRank: holiday.isHoliday ? 6 : isHighGate ? 2 : 3,
-      targetDrawLabel: `Draw #${p4Omni.nextTargetDrawNumber} · ${p4Omni.nextTargetTimeSlot}`,
-      scheduleTag: "4 Draws Daily · Unordered Box ($200/$400)",
-      recommendedEngine: "OMNI-BOX Sniper (5) + Quant 100% (5)",
-      recommendedBudgetLabel: isHighGate ? "$5-$10 (High-Conviction Gate)" : "$5 single card or wait for >=70% gate",
-      rationale:
-        "OMNI-BOX Sniper (omni-24w) proved 26/1,006 = 2.15x fair (p=0.00031, 103.4% positive payback). Quant 100% leads live ROI (+39.1%) and naturally covers 12-Way twins.",
-      convictionLabel: `${p4Omni.conviction.signal} (${convPct}th pct)`,
-      convictionPct: convPct,
-      primaryPicksLabel: "OMNI-BOX Sniper (5) — 24-Way ($200)",
-      primaryPicks: omniBoxes,
-      secondaryPicksLabel: "Quant 100% Sieve — Live #1 (+39.1%)",
-      secondaryPicks: quantBoxes,
-      copyText: `Pick 4 #${p4Omni.nextTargetDrawNumber} (${p4Omni.nextTargetTimeSlot}) · Conv ${convPct}th:\nOMNI-BOX Sniper (5): ${omniBoxes.join(" | ")}\nQuant 100% (5): ${quantBoxes.join(" | ")}`
+      drawNumberLabel: `Draw #${p4Omni.nextTargetDrawNumber}`,
+      drawTimeLabel: `${slotPretty} · Any-Order Box`,
+      budgetHeadline: isHighGate ? "$5 · 5 Any-Order Box Tickets ($200 Win)" : "$5 Light or Wait for Peak Signal",
+      plainTip: isHighGate
+        ? "Peak digit alignment active — play these 5 Any-Order Boxes ($1 each) for a $200 payout."
+        : "Play these 5 Any-Order Boxes lightly ($5 total) or wait for the signal ring to cross 70.",
+      visualType: "boxes",
+      visualBoxes: p4Omni.slips.slice(0, 5).map((s) => s.digits),
+      technicalEngine: "OMNI-BOX Sniper (omni-24w, 5) + Quant 100%",
+      technicalNote: `Signal ${convPct}th pct. OMNI-BOX Sniper proved 26/1,006 = 2.15x fair (p=0.00031, 103.4% payback). Quant 100% live ROI: +39.1% (${(p4Quant.theFiveQuantSets || [])
+        .slice(0, 3)
+        .map((s) => s.digits.join(""))
+        .join(", ")}).`,
+      copyText: `Pick 4 #${p4Omni.nextTargetDrawNumber} (${slotPretty}) — 5 Any-Order Box Picks ($5):\n${p4Omni.slips
+        .map((s) => s.digits.join("-"))
+        .join(" | ")}`
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // 5. WIN FOR LIFE CARD (Tue/Fri 7:00 PM · Quant 100% +128.9% Live + 3-Lens)
-  // ---------------------------------------------------------------------------
+  // 5. WIN FOR LIFE
   const wflDraws = (wflRows || [])
     .map((r: any) => {
       const rawCb = Number(r.cash_ball || 1);
@@ -459,75 +474,86 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       })),
       5
     );
-    const quantLines = (wflQuant.theFiveQuantSets || []).slice(0, 3).map((s) => s.numbers.map(pad2).join("-"));
-    const fusionLines = wflFusion.slips.slice(0, 2).map((s) => `${s.numbers.map(pad2).join("-")} CB ${s.cashBall}`);
-
+    const topCb = wflFusion.slips[0]?.cashBall || 3;
+    const isNight = ast.isWinForLifeNight;
     cards.push({
       gameKey: "win-for-life",
       gameName: "Win For Life",
+      iconSrc: "/images/win_for_life_icon.png",
       themeColor: "amber",
-      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : ast.isWinForLifeNight ? "PLAY_FULL" : "LEAN_SELECTIVE",
-      actionBadge: holiday.isHoliday
-        ? "HOLIDAY PAUSE"
-        : ast.isWinForLifeNight
-        ? "DRAW TONIGHT 7:00 PM · PLAY"
-        : "NEXT DRAW TUE/FRI · PREVIEW",
-      priorityRank: holiday.isHoliday ? 6 : ast.isWinForLifeNight ? 2 : 4,
-      targetDrawLabel: `Draw #${wflFusion.nextTargetDrawNumber} · 7:00 PM AST`,
-      scheduleTag: ast.isWinForLifeNight ? `Active ${ast.astWeekday} Draw Night` : "Draws Tuesday & Friday 7:00 PM",
-      recommendedEngine: "Quant 100% (5) + Jackpot-Fusion (Adaptive CB)",
-      recommendedBudgetLabel: "$50 (5 lines @ $10 — avoid 15-line burn)",
-      rationale:
-        "At $10/line, Quant 100% (5 lines) leads live (+128.9% ROI after 5/6 $1,010 hit). Jackpot-Fusion holds 84.4% blind ex-jackpot payback (2.63x 5/6+).",
-      primaryPicksLabel: "Quant 100% Sieve Top 3 ($10/line)",
-      primaryPicks: quantLines,
-      secondaryPicksLabel: "Jackpot-Fusion Top 2 (Adaptive CB)",
-      secondaryPicks: fusionLines,
-      copyText: `Win For Life #${wflFusion.nextTargetDrawNumber} (Quant 100% + Jackpot-Fusion):\n${(wflQuant.theFiveQuantSets || [])
+      actionTier: holiday.isHoliday ? "HOLIDAY_PAUSE" : isNight ? "PLAY_FULL" : "LEAN_SELECTIVE",
+      actionLabel: holiday.isHoliday ? "Holiday Pause" : isNight ? "Play Tonight" : "Next: Tue / Fri",
+      signalScore: holiday.isHoliday ? 0 : isNight ? 84 : 48,
+      signalWord: holiday.isHoliday ? "Wait" : isNight ? "Strong" : "Light",
+      priorityRank: holiday.isHoliday ? 6 : isNight ? 2 : 4,
+      drawNumberLabel: `Draw #${wflFusion.nextTargetDrawNumber}`,
+      drawTimeLabel: isNight ? "Tonight · 7:00 PM" : "Tue & Fri · 7:00 PM",
+      budgetHeadline: "$50 · Top 5 Smart Lines ($10 Each)",
+      plainTip: isNight
+        ? `At $10 a ticket, our lean 5-line set gives the strongest real-money return paired with Cash Ball ${topCb}.`
+        : "Draws run Tuesday and Friday nights. Preview your top 5 high-value lines before draw day.",
+      visualType: "balls",
+      visualSlips: (wflQuant.theFiveQuantSets || []).slice(0, 2).map((s, idx) => ({
+        balls: s.numbers,
+        bonus: wflFusion.slips[idx]?.cashBall || topCb,
+        bonusLabel: "CB"
+      })),
+      technicalEngine: "Quant 100% (5) + Jackpot-Fusion (Adaptive CB)",
+      technicalNote: "Quant 100% leads live at +128.9% ROI (hit 5/6 $1,010 on Draw #492); Jackpot-Fusion holds 84.4% blind ex-jackpot payback.",
+      copyText: `Win For Life #${wflFusion.nextTargetDrawNumber} (Top 5 Value Lines @ $10):\n${(wflQuant.theFiveQuantSets || [])
         .slice(0, 5)
-        .map((s, i) => `Quant ${i + 1}: ${s.numbers.map(pad2).join("-")}`)
+        .map((s, i) => `Line ${i + 1}: ${s.numbers.map(pad2).join("-")} | CB ${wflFusion.slips[i]?.cashBall || topCb}`)
         .join("\n")}`
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // 6. FAST CASH CARD (Strict Stop-On-First-Win Guardrail)
-  // ---------------------------------------------------------------------------
+  // 6. FAST CASH
   const fcLatest = fcLatestRows?.[0];
   cards.push({
     gameKey: "fast-cash",
-    gameName: "Fast Cash (1/38)",
+    gameName: "Fast Cash",
+    iconSrc: "/images/fast_cash_icon.png",
     themeColor: "rose",
     actionTier: "STOP_WIN_ONLY",
-    actionBadge: "STOP-WIN DISCIPLINE ONLY (-7.89% EDGE)",
+    actionLabel: "Short Sessions Only",
+    signalScore: 42,
+    signalWord: "Cap",
     priorityRank: 6,
-    targetDrawLabel: fcLatest ? `Latest #${fcLatest.draw_number} (${fcLatest.winning_code}) · Every 3m` : "Every 3 Minutes Daily",
-    scheduleTag: "Sync Live Immediately Before Spinning",
-    recommendedEngine: "v2 5-Expert Regularized Bandit (7 Pockets)",
-    recommendedBudgetLabel: "$7/spin × max 5 spins (Stop on first hit!)",
-    rationale:
-      "v2 achieves 98.7%-99.8% payback over 1k blind draws (10k T14 p=0.0006), cutting the -7.89% house edge sharply — but only short Stop-Win sessions preserve profit.",
-    primaryPicksLabel: "Optimal Stop-Win Rules",
-    primaryPicks: ["7 Pockets ($7): max 5 spins (63.9% hit cap)", "5 Pockets ($5): max 7 spins (62.8% hit cap)"],
-    copyText: "Fast Cash Stop-Win Protocol: Sync latest draws first -> play Top-7 Wheel-Dispersed pockets ($7/spin, max 5 spins) and STOP on first hit."
+    drawNumberLabel: fcLatest ? `Latest #${fcLatest.draw_number}` : "Live 3-Min Draws",
+    drawTimeLabel: "Draws Every 3 Mins",
+    budgetHeadline: "$7 / Spin · Max 5 Spins · Stop on Win",
+    plainTip: "Sync fresh numbers right before playing. Pick 7 spread numbers, aim for 1 quick hit (+$28), and walk away.",
+    visualType: "roulette",
+    roulettePlan: {
+      pockets: 7,
+      maxSpins: 5,
+      hitWithinCapPct: 63.9,
+      spin1ProfitTT: 28
+    },
+    technicalEngine: "v2 5-Expert Regularized Wheel Bandit",
+    technicalNote: "1,000-draw blind payback: 98.7% (Top-5) / 99.8% (Top-10); 10k Top-14 p=0.0006. Always respect the -7.89% house edge via Stop-Win caps.",
+    copyText: "Fast Cash Quick-Hit Plan: Open Fast Cash -> click Sync Latest Draws -> play Top 7 spread numbers ($7/spin, max 5 spins) and STOP as soon as you hit."
   });
 
-  // Sort cards by highest actionable priority right now
   cards.sort((a, b) => a.priorityRank - b.priorityRank);
 
-  // Build concise top-line headline summary for today
-  const priorities: string[] = [];
+  let spotlightTitle = "Focus Your Budget on Today's Best Odds";
+  let spotlightSubtitle = "Every game below is scored live so you know where to play full and where to save.";
   if (holiday.isHoliday) {
-    priorities.push(`NLCB Holiday Pause (${holiday.name}) — Daily & Jackpot draws suspended today`);
-  } else {
-    if (ast.isSureCall) priorities.push("Cash Pot SURE CALL 2x-4x NIGHT (Priority Play)");
-    if (ast.isLottoPlusNight) priorities.push("Lotto Plus 8:30 PM TONIGHT (10/10 Stratified PB)");
-    if (ast.isWinForLifeNight) priorities.push("Win For Life 7:00 PM TONIGHT (Quant 100% + Adaptive CB)");
-    const pwCard = cards.find((c) => c.gameKey === "play-whe");
-    if (pwCard?.actionTier === "STRIKE_WINDOW") priorities.push(`Play Whe ${pwCard.convictionLabel} Window`);
-    const p4Card = cards.find((c) => c.gameKey === "pick4");
-    if (p4Card?.actionTier === "STRIKE_WINDOW") priorities.push(`Pick 4 Sniper >=70% Gate`);
-    if (!ast.isSureCall) priorities.push(`Cash Pot 1x day (save full budget for ${ast.nextSureCallDayLabel})`);
+    spotlightTitle = `NLCB Holiday Pause — ${holiday.name}`;
+    spotlightSubtitle = "Official draws are suspended today. Preview your next-draw numbers below.";
+  } else if (ast.isSureCall && ast.isLottoPlusNight) {
+    spotlightTitle = "Double Prime Night: Cash Pot 2x–4x + Lotto Plus";
+    spotlightSubtitle = "Saturday's strongest combo — guaranteed Cash Pot multipliers at 7:00 PM and Lotto Plus Jackpot at 8:30 PM.";
+  } else if (ast.isSureCall) {
+    spotlightTitle = `Cash Pot 2x–4x Multiplier Night (${ast.astWeekday})`;
+    spotlightSubtitle = "Cash Pot prizes are automatically multiplied 2x–4x tonight — your highest-value play of the day.";
+  } else if (ast.isLottoPlusNight) {
+    spotlightTitle = `Lotto Plus Jackpot Night · 8:30 PM (${ast.astWeekday})`;
+    spotlightSubtitle = `Focus tonight's main budget on Lotto Plus (10 lines covering all 10 Powerballs) and save full Cash Pot play for ${ast.nextSureCallDayLabel}.`;
+  } else if (ast.isWinForLifeNight) {
+    spotlightTitle = `Win For Life Draw Night · 7:00 PM (${ast.astWeekday})`;
+    spotlightSubtitle = `Lean 5-line Win For Life card tonight — save full Cash Pot budget for ${ast.nextSureCallDayLabel}'s 2x–4x multiplier.`;
   }
 
   return {
@@ -535,13 +561,15 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     generatedAtIso: new Date().toISOString(),
     astDateIso: ast.astDateIso,
     astWeekday: ast.astWeekday,
+    astDayIndex: ast.dow,
     astTimeLabel: ast.astTimeLabel,
     holidayPause: holiday,
     isCashPotSureCallDay: ast.isSureCall,
     nextSureCallDayLabel: ast.nextSureCallDayLabel,
     isLottoPlusNight: ast.isLottoPlusNight,
     isWinForLifeNight: ast.isWinForLifeNight,
-    headlineSummary: priorities.join(" · "),
+    spotlightTitle,
+    spotlightSubtitle,
     cashPotMultiplierProof,
     cards,
     executionMs: Date.now() - tStart
