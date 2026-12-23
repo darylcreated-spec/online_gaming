@@ -17,6 +17,7 @@ import { CHINAPOO_CHART } from "@/lib/playwhe";
 import QuickPickEngine from "@/components/QuickPickEngine";
 import WinConceptLogoEmblem from "@/components/WinConceptLogoEmblem";
 import BudgetOddsExplorer from "@/components/BudgetOddsExplorer";
+import HighEvPlaybookPanel from "@/components/HighEvPlaybookPanel";
 import { calculateNextDrawCountdown, DrawCountdown } from "@/lib/draw_schedule";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -180,6 +181,9 @@ export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
           ))}
         </div>
       </header>
+
+      {/* 1.5 Today's High-EV Playbook & Live Conviction Filter */}
+      <HighEvPlaybookPanel onSelectGame={(g) => navigate(g)} />
 
       {/* 2. Interactive Global Budget Curve and Exact Odds Planner (Centerpiece) */}
       <BudgetOddsExplorer
