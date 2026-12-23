@@ -1532,23 +1532,12 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-p4-sniper-5",
             engineName: "4/4 OMNI-BOX Sniper (5)",
             slips: omni5.slips.map((s) => s.digits),
-            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 103.8% Blind ROI)`
+            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 2.15x / 103.4% Blind Payback)`
           });
         }
 
-        const p4ThreeLens5 = runPick4OmniBoxEngine(p4OmniInput, {
-          mode: "3lens-dual",
-          slipCount: 5,
-          includeAudit: false
-        });
-        if (p4ThreeLens5.slips.length > 0) {
-          engineSummaries.push({
-            engineKey: "omni-p4-3lens-5",
-            engineName: "4/4 3-Lens Dual-Class (5)",
-            slips: p4ThreeLens5.slips.map((s) => s.digits),
-            primaryLabel: `3x 24-Way ($200) + 2x 12-Way ($400) Anti-Lag-4 M9 & Lag-8 Boxes`
-          });
-        }
+        // Pruned 4/4 3-Lens Dual-Class (5) after 1,006-draw blind backtest proved 5/1,006 (0.52x fair, 19.9% payback, 0 12-Way hits)
+        // at 5-slip depth vs OMNI-BOX Sniper (5) 26/1,006 (2.15x fair, p=0.00031, 103.4% payback).
       }
     }
   } catch (rngErr: any) {

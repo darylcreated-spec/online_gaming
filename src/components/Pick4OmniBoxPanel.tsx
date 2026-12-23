@@ -41,8 +41,8 @@ const MODE_META: Record<
 > = {
   "omni-24w": {
     title: "OMNI-BOX 24-Way",
-    badge: "2.16× · 103.8% @5",
-    subtitle: "3-Stage Bandit Steiner + 2:3:1 CarryWave (1/2/0ov) + Submodular k-NN",
+    badge: "Champion · 2.15× (103.4% @5)",
+    subtitle: "Proven p=0.00031 (26/1,006 blind @5): 3-Stage Bandit Steiner + 2:3:1 CarryWave + k-NN",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.3)]",
     titleClass: "text-purple-300",
@@ -50,8 +50,8 @@ const MODE_META: Record<
   },
   "3lens-dual": {
     title: "3-Lens Dual 24W+12W",
-    badge: "60/40 · NEW",
-    subtitle: "60% 24-Way ($200) + 40% 12-Way ($400) · Anti-Lag-4 M9 (z=-2.98) + Lag-8 Echo",
+    badge: "20+ Slips Only · Exp",
+    subtitle: "60/40 24W+12W Anti-Lag-4 M9 + Lag-8 (Use 20+ slips; for 5-slip cards use OMNI-BOX 24-Way)",
     activeClass:
       "bg-teal-500/20 border-teal-400 text-white shadow-[0_0_16px_rgba(20,184,166,0.28)]",
     titleClass: "text-teal-300",
