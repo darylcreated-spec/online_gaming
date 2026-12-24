@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   Check,
   Copy,
   RefreshCw,
@@ -34,6 +35,28 @@ const WEEK_SCHEDULE = [
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
+}
+
+function getCurrentAstParts(): { isoDate: string; hour: number; minute: number } {
+  const ast = new Date(Date.now() - 4 * 3600 * 1000);
+  const y = ast.getUTCFullYear();
+  const m = String(ast.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ast.getUTCDate()).padStart(2, "0");
+  return {
+    isoDate: `${y}-${m}-${d}`,
+    hour: ast.getUTCHours(),
+    minute: ast.getUTCMinutes()
+  };
+}
+
+function isPostDrawRefreshWindow(hour: number, minute: number): boolean {
+  // Active NLCB draw result release windows (AST): 10:32-10:48, 13:02-13:18, 16:02-16:18, 19:02-19:20, 20:32-20:50
+  if (hour === 10 && minute >= 32 && minute <= 48) return true;
+  if (hour === 13 && minute >= 2 && minute <= 18) return true;
+  if (hour === 16 && minute >= 2 && minute <= 18) return true;
+  if (hour === 19 && minute >= 2 && minute <= 20) return true;
+  if (hour === 20 && minute >= 32 && minute <= 50) return true;
+  return false;
 }
 
 function accentTheme(color: PlaybookGameCard["themeColor"]) {
@@ -155,50 +178,79 @@ function SignalRing({
   );
 }
 
-/** Mini SVG Roulette Arc Gauge for Fast Cash Stop-Win Plan */
-function MiniWheelArc({ hitPct, maxSpins }: { hitPct: number; maxSpins: number }) {
-  const r = 24;
+/** Mini SVG Roulette Arc Gauge + Live Top 7 Spread Pills for Fast Cash */
+function MiniWheelArc({
+  hitPct,
+  maxSpins,
+  liveTopPockets
+}: {
+  hitPct: number;
+  maxSpins: number;
+  liveTopPockets: string[];
+}) {
+  const r = 22;
   const c = Math.PI * r;
   const dash = (Math.min(100, Math.max(0, hitPct)) / 100) * c;
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/80 border border-rose-500/20 px-3.5 py-2.5">
-      <div className="relative w-16 h-10 shrink-0 flex items-end justify-center">
-        <svg viewBox="0 0 60 34" className="w-16 h-10 overflow-visible" aria-hidden="true">
-          <path
-            d="M 6 30 A 24 24 0 0 1 54 30"
-            fill="none"
-            stroke="rgba(255,255,255,0.1)"
-            strokeWidth="5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 6 30 A 24 24 0 0 1 54 30"
-            fill="none"
-            stroke="#fb7185"
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeDasharray={`${dash} ${c}`}
-          />
-        </svg>
-        <span className="absolute bottom-0 text-[11px] font-black font-mono text-rose-200 tabular-nums">
-          {hitPct.toFixed(0)}%
-        </span>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/80 border border-rose-500/20 px-3 py-2">
+        <div className="relative w-14 h-9 shrink-0 flex items-end justify-center">
+          <svg viewBox="0 0 56 32" className="w-14 h-9 overflow-visible" aria-hidden="true">
+            <path
+              d="M 6 28 A 22 22 0 0 1 50 28"
+              fill="none"
+              stroke="rgba(255,255,255,0.1)"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 6 28 A 22 22 0 0 1 50 28"
+              fill="none"
+              stroke="#fb7185"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${c}`}
+            />
+          </svg>
+          <span className="absolute bottom-0 text-[10px] font-black font-mono text-rose-200 tabular-nums">
+            {hitPct.toFixed(0)}%
+          </span>
+        </div>
+        <div className="flex-1 grid grid-cols-3 gap-1.5 text-center">
+          <div className="rounded-lg bg-slate-900/90 py-1 px-1">
+            <div className="text-[10px] text-slate-400">Numbers</div>
+            <div className="text-xs font-black font-mono text-white">7</div>
+          </div>
+          <div className="rounded-lg bg-slate-900/90 py-1 px-1">
+            <div className="text-[10px] text-slate-400">Max Spins</div>
+            <div className="text-xs font-black font-mono text-amber-300">{maxSpins}</div>
+          </div>
+          <div className="rounded-lg bg-slate-900/90 py-1 px-1">
+            <div className="text-[10px] text-slate-400">Spin-1 Win</div>
+            <div className="text-xs font-black font-mono text-emerald-300">+$28</div>
+          </div>
+        </div>
       </div>
-      <div className="flex-1 grid grid-cols-3 gap-1.5 text-center">
-        <div className="rounded-lg bg-slate-900/90 py-1.5 px-1">
-          <div className="text-[10px] text-slate-400">Numbers</div>
-          <div className="text-xs font-black font-mono text-white">7</div>
+
+      {liveTopPockets.length > 0 && (
+        <div className="flex items-center justify-between gap-1 rounded-xl bg-slate-950/70 border border-white/[0.05] px-2.5 py-1.5">
+          {liveTopPockets.map((code, i) => (
+            <span
+              key={`${code}-${i}`}
+              className={`w-7 h-7 rounded-full text-[11px] font-black font-mono flex items-center justify-center tabular-nums ${
+                code === "0" || code === "00"
+                  ? "bg-gradient-to-br from-emerald-400 to-emerald-700 text-slate-950"
+                  : i === 0
+                  ? "bg-gradient-to-br from-rose-400 via-rose-500 to-red-700 text-white shadow-[0_2px_8px_rgba(244,63,94,0.45)]"
+                  : "bg-slate-800 border border-rose-500/30 text-rose-100"
+              }`}
+            >
+              {code}
+            </span>
+          ))}
         </div>
-        <div className="rounded-lg bg-slate-900/90 py-1.5 px-1">
-          <div className="text-[10px] text-slate-400">Max Spins</div>
-          <div className="text-xs font-black font-mono text-amber-300">{maxSpins}</div>
-        </div>
-        <div className="rounded-lg bg-slate-900/90 py-1.5 px-1">
-          <div className="text-[10px] text-slate-400">Spin-1 Win</div>
-          <div className="text-xs font-black font-mono text-emerald-300">+$28</div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -210,6 +262,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
   const [error, setError] = useState<string | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const lastAstDateRef = useRef<string>("");
 
   const fetchPlaybook = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -221,9 +274,11 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || "Failed to load Smart Play Guide.");
+        throw new Error(json.error || "Failed to load Live Play Guide.");
       }
-      setData(json as HighEvPlaybookReport);
+      const typed = json as HighEvPlaybookReport;
+      lastAstDateRef.current = typed.astDateIso;
+      setData(typed);
     } catch (err: any) {
       setError(err?.message || "Could not load today's guide.");
     } finally {
@@ -232,11 +287,41 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
     }
   }, []);
 
+  // Progressive auto-adaptation: refresh on mount, after any app sync, on tab focus,
+  // during post-draw result windows, and automatically when AST day rolls over at midnight
   useEffect(() => {
     fetchPlaybook(false);
+
     const onSync = () => fetchPlaybook(true);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        const nowAst = getCurrentAstParts();
+        if (lastAstDateRef.current && nowAst.isoDate !== lastAstDateRef.current) {
+          fetchPlaybook(true);
+        } else if (isPostDrawRefreshWindow(nowAst.hour, nowAst.minute)) {
+          fetchPlaybook(true);
+        }
+      }
+    };
+
     window.addEventListener("win_concept_sync_completed", onSync);
-    return () => window.removeEventListener("win_concept_sync_completed", onSync);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const nowAst = getCurrentAstParts();
+      if (lastAstDateRef.current && nowAst.isoDate !== lastAstDateRef.current) {
+        fetchPlaybook(true);
+      } else if (isPostDrawRefreshWindow(nowAst.hour, nowAst.minute)) {
+        fetchPlaybook(true);
+      }
+    }, 90000);
+
+    return () => {
+      window.removeEventListener("win_concept_sync_completed", onSync);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(interval);
+    };
   }, [fetchPlaybook]);
 
   const handleCopyCard = async (card: PlaybookGameCard) => {
@@ -249,13 +334,13 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
   if (loading && !data) {
     return (
       <section
-        aria-label="Today's Smart Play Guide"
+        aria-label="Today's Live Play Guide"
         className="rounded-3xl bg-[#0a0f1a] border border-white/[0.08] p-5 sm:p-6 animate-pulse space-y-5"
       >
-        <div className="h-20 rounded-2xl bg-slate-900/80" />
+        <div className="h-24 rounded-2xl bg-slate-900/80" />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-52 rounded-2xl bg-slate-900/70" />
+            <div key={idx} className="h-56 rounded-2xl bg-slate-900/70" />
           ))}
         </div>
       </section>
@@ -288,7 +373,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
 
   return (
     <section
-      aria-label="Today's Smart Play Guide"
+      aria-label="Today's Adaptive Play Guide"
       className="relative overflow-hidden rounded-3xl bg-[#080d18] border border-white/[0.1] p-5 sm:p-6 space-y-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
     >
       {/* Subtle Ambient Architectural Mesh Glow */}
@@ -310,11 +395,16 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-semibold font-sans">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Live Play Guide
+                  Auto-Adapting Guide
                 </span>
                 <span className="text-xs font-medium text-slate-400 font-sans">
                   {data.astWeekday} · {data.astTimeLabel}
                 </span>
+                {data.totalLiveDrawsAdapted > 0 && (
+                  <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[11px] font-sans text-slate-300">
+                    Learned from {data.totalLiveDrawsAdapted} live draws
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -324,7 +414,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                     triggerHaptic("selection");
                     setShowTechDetails((v) => !v);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-sans font-semibold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-sans font-semibold transition cursor-pointer focus:outline-none ${
                     showTechDetails
                       ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
                       : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
@@ -351,6 +441,16 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
             <p className="text-sm text-slate-300 font-sans max-w-2xl leading-relaxed">
               {data.spotlightSubtitle}
             </p>
+
+            {/* Proactive Tomorrow Holiday Heads-Up Banner */}
+            {data.tomorrowHoliday?.isHoliday && !data.holidayPause.isHoliday && (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs font-sans font-medium">
+                <Calendar className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span>
+                  Holiday Notice: No NLCB draws tomorrow ({data.tomorrowHoliday.name} · {data.tomorrowHoliday.dateIso}).
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Visual 7-Day Power Calendar Strip */}
@@ -429,7 +529,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
             <span
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold font-sans shrink-0 ${
                 data.isCashPotSureCallDay
-                  ? "bg-emerald-500 text-slate-950"
+                  ? "bg-emerald-500 text-slate-950 shadow-[0_0_14px_rgba(16,185,129,0.45)]"
                   : "bg-slate-800 text-slate-300 border border-white/10"
               }`}
             >
@@ -441,7 +541,9 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
             {/* Bar 1: Multiplier Nights */}
             <div className="space-y-1">
               <div className="flex items-baseline justify-between text-xs font-sans">
-                <span className="text-slate-200 font-semibold">Mon / Thu / Sat (2x–4x)</span>
+                <span className="text-slate-200 font-semibold">
+                  Mon / Thu / Sat (2x–4x)
+                </span>
                 <span className="font-mono font-black text-emerald-300 tabular-nums">
                   {scPct > 0 ? `${scPct}%` : "2x–4x"}
                 </span>
@@ -473,13 +575,13 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
 
           <p className="text-xs text-slate-400 font-sans leading-relaxed">
             Real tracked draws show{" "}
-            <strong className="text-slate-200">4× higher returns</strong>{" "}
-            on multiplier nights. Save big Cash Pot plays for Mon, Thu &amp; Sat.
+            <strong className="text-slate-200">{data.cashPotMultiplierProof.advantageMultiple}× higher returns</strong>{" "}
+            on multiplier nights ({data.cashPotMultiplierProof.sureCallDraws} vs {data.cashPotMultiplierProof.standardDraws} draws). Updates after every draw.
           </p>
         </div>
       </div>
 
-      {/* 6 GRAPHICAL GAME CARDS (PRIORITY ORDERED) */}
+      {/* 6 PROGRESSIVE GRAPHICAL GAME CARDS (PRIORITY ORDERED) */}
       <div className="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {data.cards.map((card) => {
           const theme = accentTheme(card.themeColor);
@@ -494,7 +596,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                 className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b ${theme.glow}`}
               />
 
-              <div className="relative space-y-3.5">
+              <div className="relative space-y-3">
                 {/* Header: Real Game Icon + Title + Radial Visual Gauge */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -533,9 +635,36 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                   </span>
                 </div>
 
-                {/* Budget Banner */}
-                <div className="rounded-xl bg-slate-950/75 border border-white/[0.06] px-3 py-2 text-xs font-sans font-semibold text-slate-100">
-                  {card.budgetHeadline}
+                {/* Progressive Live Form Pulse + Last Draw Recap */}
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-white/[0.06] px-3 py-1.5">
+                  <span
+                    className={`text-[11px] font-sans truncate ${
+                      card.lastDrawHit ? "text-emerald-300 font-semibold" : "text-slate-400"
+                    }`}
+                    title={card.lastDrawRecap}
+                  >
+                    {card.lastDrawRecap}
+                  </span>
+                  {card.recentFormDots.length > 0 && (
+                    <div className="flex items-center gap-1 shrink-0" title="Recent 5 tracked draws">
+                      {card.recentFormDots.map((dot, idx) => (
+                        <span
+                          key={`${card.gameKey}-d-${idx}`}
+                          title={dot.label}
+                          className={`w-2 h-2 rounded-full ${
+                            dot.hit
+                              ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]"
+                              : "bg-slate-700"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Budget + Adapted Leader Strip */}
+                <div className="flex items-center justify-between gap-2 text-xs font-sans px-0.5">
+                  <span className="font-semibold text-slate-100">{card.budgetHeadline}</span>
                 </div>
 
                 {/* TACTILE VISUAL PICKS AREA */}
@@ -608,6 +737,7 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                   <MiniWheelArc
                     hitPct={card.roulettePlan.hitWithinCapPct}
                     maxSpins={card.roulettePlan.maxSpins}
+                    liveTopPockets={card.roulettePlan.liveTopPockets}
                   />
                 )}
 
