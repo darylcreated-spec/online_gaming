@@ -369,14 +369,13 @@ function analyzeAdaptiveGameLeader(
         lastDrawHit ? `Won $${lastHist?.payout}` : "No Prize"
       }`;
     } else if (game === "win-for-life") {
-      const cb = Number(latestRow.actual_bonus || 1);
-      lastDrawRecap = `Last #${dn}: ${act.map(pad2).join("-")} CB ${cb} · ${
-        lastDrawHit ? `Won $${lastHist?.payout} (${lastHist?.bestMatch}/6)` : `Best ${lastHist?.bestMatch ?? 0}/6`
+      lastDrawRecap = `#${dn}: ${act.map(pad2).join("-")} · ${
+        lastDrawHit ? `Won $${(lastHist?.payout || 0).toLocaleString()}` : `Best ${lastHist?.bestMatch ?? 0}/6`
       }`;
     } else if (game === "lotto-plus") {
       const pb = Number(latestRow.actual_bonus || 1);
-      lastDrawRecap = `Last #${dn}: ${act.map(pad2).join("-")} PB ${pb} · ${
-        lastDrawHit ? `Won $${lastHist?.payout}` : `Best ${lastHist?.bestMatch ?? 0}/5`
+      lastDrawRecap = `#${dn}: ${act.map(pad2).join("-")} PB ${pb} · ${
+        lastDrawHit ? `Won $${(lastHist?.payout || 0).toLocaleString()}` : `Best ${lastHist?.bestMatch ?? 0}/5`
       }`;
     }
   }

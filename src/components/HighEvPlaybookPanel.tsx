@@ -139,29 +139,29 @@ function SignalRing({
   label: string;
   strokeColor: string;
 }) {
-  const radius = 21;
+  const radius = 23.5;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, score));
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
     <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-      <svg className="w-14 h-14 -rotate-90" viewBox="0 0 52 52" aria-hidden="true">
+      <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
         <circle
-          cx="26"
-          cy="26"
+          cx="28"
+          cy="28"
           r={radius}
           fill="none"
           stroke="rgba(255,255,255,0.08)"
-          strokeWidth="4.5"
+          strokeWidth="4"
         />
         <circle
-          cx="26"
-          cy="26"
+          cx="28"
+          cy="28"
           r={radius}
           fill="none"
           stroke={strokeColor}
-          strokeWidth="4.5"
+          strokeWidth="4"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
@@ -170,7 +170,7 @@ function SignalRing({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
         <span className="text-xs font-black font-mono text-white tabular-nums">{clamped}</span>
-        <span className="text-[9px] font-sans font-semibold uppercase tracking-wider text-slate-400 mt-0.5">
+        <span className="text-[8px] font-sans font-bold uppercase tracking-tight text-slate-400 mt-0.5">
           {label}
         </span>
       </div>
@@ -636,9 +636,9 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                 </div>
 
                 {/* Progressive Live Form Pulse + Last Draw Recap */}
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-white/[0.06] px-3 py-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-white/[0.06] px-2.5 py-1.5">
                   <span
-                    className={`text-[11px] font-sans truncate ${
+                    className={`text-[11px] font-sans leading-snug ${
                       card.lastDrawHit ? "text-emerald-300 font-semibold" : "text-slate-400"
                     }`}
                     title={card.lastDrawRecap}
