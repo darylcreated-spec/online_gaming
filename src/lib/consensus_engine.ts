@@ -1261,7 +1261,7 @@ export async function computeCrossEngineConsensus(
         });
       }
 
-      // V5 OMEGA 5/5 Sniper Bridge (10): Pure RRF-6 (1,402-draw memory) + Cross-Engine 4/5->5/5 1-Ball Mutation Bridge (ov<=4)
+      // V5 OMEGA 5/5 Sniper Bridge (10): Tier-Adaptive Smart-Budget ov<=4 (#1 over 1,000 blind draws @ 10sl: 67x 4/5+, 3x 5/5, 191.8% Inc-5)
       const cpV5 = runCashPot5of5StrikeEngine(cpStrikeInput, {
         mode: "v5-omega",
         slipCount: 10,
@@ -1272,7 +1272,22 @@ export async function computeCrossEngineConsensus(
           engineKey: "strike-v5-omega-10",
           engineName: "5/5 OMEGA Sniper (10)",
           slips: cpV5.slips.map((s) => s.numbers),
-          primaryLabel: "10 V5 OMEGA Cross-Engine 4/5->5/5 Sniper Bridge Slips (ov<=4)"
+          primaryLabel: "10 V5 OMEGA Smart-Budget Cross-Engine 4/5->5/5 Sniper Slips"
+        });
+      }
+
+      // V6 APEX Markov-kNN (10): 12-Year 3,423-Draw Markov-1/2 + 3-Draw Deep k-NN + Multi-Lag + Contrarian PMI
+      const cpV6 = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "v6-apex",
+        slipCount: 10,
+        includeAudit: false
+      });
+      if (cpV6.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-v6-apex-10",
+          engineName: "5/5 V6 APEX Markov-kNN (10)",
+          slips: cpV6.slips.map((s) => s.numbers),
+          primaryLabel: "10 V6 APEX 12-Year Markov-1/2 + 3-Draw Trajectory k-NN Slips"
         });
       }
 

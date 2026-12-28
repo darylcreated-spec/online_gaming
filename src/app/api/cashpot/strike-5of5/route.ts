@@ -36,6 +36,7 @@ export async function GET(request: NextRequest) {
     const modeParam = searchParams.get("mode");
     const mode: StrikeOverlapMode =
       modeParam === "v5-omega" ||
+      modeParam === "v6-apex" ||
       modeParam === "v4-forensic-rrf" ||
       modeParam === "rrf6" ||
       modeParam === "tri-manifold" ||

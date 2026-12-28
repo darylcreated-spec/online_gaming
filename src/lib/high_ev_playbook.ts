@@ -402,6 +402,7 @@ function friendlyChampionLabel(game: string, engineName: string): string {
   if (engineName.includes("RNG Lab")) return "Smart Balanced Leader";
   if (engineName.includes("Quant 100%")) return "Full-Archive Live #1";
   if (engineName.includes("OMNI-BOX")) return "Proven 24-Way Box #1";
+  if (engineName.includes("V6 APEX")) return "12-Yr Markov-kNN Leader";
   if (engineName.includes("OMEGA Sniper")) return "5/5 Jackpot Sniper";
   if (engineName.includes("V4 Forensic-RRF")) return "Live Profit Leader";
   if (engineName.includes("RRF-6")) return "Multi-Wave Leader";
@@ -540,7 +541,7 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     const cpLeader = analyzeAdaptiveGameLeader(
       "cashpot",
       gradedByGame.get("cashpot") || [],
-      ["5/5 V4 Forensic-RRF (10)", "5/5 OMEGA Sniper (10)", "5/5 RRF-6 Consensus (10)", "5/5 Genetic Echo (10)", "Forensic Engine"],
+      ["5/5 V4 Forensic-RRF (10)", "5/5 OMEGA Sniper (10)", "5/5 V6 APEX Markov-kNN (10)", "5/5 RRF-6 Consensus (10)", "5/5 Genetic Echo (10)", "Forensic Engine"],
       45,
       "5/5 V4 Forensic-RRF (10)"
     );
@@ -550,7 +551,9 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       slips = lockedSlips.slips;
     } else {
       const mode =
-        cpLeader.championEngineName.includes("OMEGA Sniper")
+        cpLeader.championEngineName.includes("V6 APEX")
+          ? "v6-apex"
+          : cpLeader.championEngineName.includes("OMEGA Sniper")
           ? "v5-omega"
           : cpLeader.championEngineName.includes("RRF-6")
           ? "rrf6"

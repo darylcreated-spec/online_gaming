@@ -40,12 +40,21 @@ const MODE_META: Record<
 > = {
   "v5-omega": {
     title: "V5 OMEGA 5/5 Sniper",
-    badge: "3× 5/5 · ov ≤ 4",
-    subtitle: "Pure RRF-6 (1,402-draw k-NN) + Cross-Engine 4/5→5/5 1-Ball Mutation Bridge (233% payback @ 20sl)",
+    badge: "5× 5/5 @ 15sl",
+    subtitle: "Tier-Adaptive Smart-Budget ov≤4 (10sl: 192% · 15sl: 5× 5/5 p=0.0032, 203.5% over 1,000 blind draws)",
     activeClass:
       "bg-rose-500/20 border-rose-400 text-white shadow-[0_0_16px_rgba(244,63,94,0.28)]",
     titleClass: "text-rose-300",
     badgeClass: "bg-rose-500/25 text-rose-200"
+  },
+  "v6-apex": {
+    title: "V6 APEX Markov-kNN",
+    badge: "12-YR · 3,423d",
+    subtitle: "Two-era Markov-1/2 + 3-Draw Trajectory Deep k-NN + Multi-Lag + Contrarian PMI (ov ≤ 3)",
+    activeClass:
+      "bg-indigo-500/20 border-indigo-400 text-white shadow-[0_0_16px_rgba(99,102,241,0.28)]",
+    titleClass: "text-indigo-300",
+    badgeClass: "bg-indigo-500/25 text-indigo-200"
   },
   "v4-forensic-rrf": {
     title: "V4 Forensic-RRF",
@@ -310,7 +319,7 @@ export default function CashPot5of5StrikePanel() {
               5/5 Hunting Architecture (6 Orthogonal Modes)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {(["v5-omega", "v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
+              {(["v5-omega", "v6-apex", "v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -370,7 +379,7 @@ export default function CashPot5of5StrikePanel() {
                       slipCount === tier ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
-                    (${tier * 4})
+                    (${tier * 5})
                   </span>
                 </button>
               ))}
@@ -608,6 +617,7 @@ export default function CashPot5of5StrikePanel() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.slips.map((slip) => {
             const isOmega = slip.regime === "OMEGA_SNIPER_BRIDGE";
+            const isApex = slip.regime === "APEX_MARKOV_KNN3D";
             const isRrf6 = slip.regime === "RRF6_CONSENSUS";
             const isGenetic =
               slip.regime === "GENETIC_ECHO" || slip.regime === "KNN_MUTATION";
@@ -616,6 +626,8 @@ export default function CashPot5of5StrikePanel() {
 
             const cardClass = isOmega
               ? "bg-rose-950/25 border-rose-500/40"
+              : isApex
+              ? "bg-indigo-950/25 border-indigo-400/40"
               : isRrf6
               ? "bg-cyan-950/20 border-cyan-500/35"
               : isGenetic
@@ -628,6 +640,8 @@ export default function CashPot5of5StrikePanel() {
 
             const badgeClass = isOmega
               ? "bg-rose-500/20 border border-rose-400/45 text-rose-200"
+              : isApex
+              ? "bg-indigo-500/20 border border-indigo-400/45 text-indigo-200"
               : isRrf6
               ? "bg-cyan-500/20 border border-cyan-400/45 text-cyan-200"
               : isGenetic

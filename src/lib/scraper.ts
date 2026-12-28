@@ -1707,7 +1707,7 @@ export async function syncCashPot(full: boolean = false, targetYear?: number): P
     // 2. Fetch monthly archive (current month or historical range)
     const currentYear = new Date().getFullYear();
     const currentMonth = new Date().getMonth() + 1; // 1-12
-    const startYear = targetYear ? targetYear : (full ? 2022 : currentYear);
+    const startYear = targetYear ? targetYear : (full ? 2014 : currentYear);
     const endYear = targetYear ? targetYear : currentYear;
 
     for (let y = endYear; y >= startYear; y--) {
