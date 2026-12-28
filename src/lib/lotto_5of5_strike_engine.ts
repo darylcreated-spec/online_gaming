@@ -77,7 +77,8 @@ export type LottoStrikeRegime =
   | "CARRY1_4H1D_SNIPER"
   | "SPLITHC_POISSON_MARKOV"
   | "MASTER_6LEG_RRF"
-  | "GENETIC_VOTE_MW";
+  | "GENETIC_VOTE_MW"
+  | "ANTI_COLLAPSE_WIDE_SHIELD";
 
 export interface LottoStrikeSlipCard {
   index: number;
@@ -830,11 +831,28 @@ function predictStep(
 
     const picked: TaggedSlip[] = [];
     const pickedIdxSet = new Set<number>();
-    const pickFrom = (list: Cand3L[], wantBal: boolean | null, limit: number, maxOv: number) => {
+    const ballUse = new Int32Array(36);
+    const maxBallCap = Math.max(4, Math.ceil(slipCount * 0.4));
+    const pickFrom = (
+      list: Cand3L[],
+      wantBal: boolean | null,
+      limit: number,
+      maxOv: number,
+      ballCap: number
+    ) => {
       for (let i = 0; i < list.length && picked.length < limit; i++) {
         const c = list[i];
         if (pickedIdxSet.has(c.idx)) continue;
         if (wantBal !== null && c.balanced !== wantBal) continue;
+        if (
+          ballUse[C0[c.idx]] >= ballCap ||
+          ballUse[C1[c.idx]] >= ballCap ||
+          ballUse[C2[c.idx]] >= ballCap ||
+          ballUse[C3[c.idx]] >= ballCap ||
+          ballUse[C4[c.idx]] >= ballCap
+        ) {
+          continue;
+        }
         const cLo = CMLO[c.idx];
         const cHi = CMHI[c.idx];
         let ok = true;
@@ -847,6 +865,11 @@ function predictStep(
         }
         if (ok) {
           pickedIdxSet.add(c.idx);
+          ballUse[C0[c.idx]]++;
+          ballUse[C1[c.idx]]++;
+          ballUse[C2[c.idx]]++;
+          ballUse[C3[c.idx]]++;
+          ballUse[C4[c.idx]]++;
           picked.push({
             idx: c.idx,
             score: c.score,
@@ -860,19 +883,21 @@ function predictStep(
     const n32Bal = Math.round(slipCount * 0.4);
     const n32Asym = Math.round(slipCount * 0.2);
     const n41Bal = Math.round(slipCount * 0.3);
-    pickFrom(c32, true, n32Bal, 2);
-    pickFrom(c32, false, n32Bal + n32Asym, 2);
-    pickFrom(c41, true, n32Bal + n32Asym + n41Bal, 2);
-    pickFrom(c41, false, slipCount, 2);
-    pickFrom(c32, null, slipCount, 2);
-    pickFrom(c41, null, slipCount, 2);
-    // For larger tiers (20/30/40 slips), gracefully relax overlap from 2 -> 3 -> 4
+    pickFrom(c32, true, n32Bal, 2, maxBallCap);
+    pickFrom(c32, false, n32Bal + n32Asym, 2, maxBallCap);
+    pickFrom(c41, true, n32Bal + n32Asym + n41Bal, 2, maxBallCap);
+    pickFrom(c41, false, slipCount, 2, maxBallCap);
+    pickFrom(c32, null, slipCount, 2, maxBallCap);
+    pickFrom(c41, null, slipCount, 2, maxBallCap);
+    // Graceful relaxation on larger tiers (20/30/40 slips) so exact slipCount is always filled
     if (picked.length < slipCount) {
-      pickFrom(c32, null, Math.round(slipCount * 0.6), 3);
-      pickFrom(c41, null, slipCount, 3);
-      pickFrom(c32, null, slipCount, 3);
-      pickFrom(c41, null, slipCount, 4);
-      pickFrom(c32, null, slipCount, 4);
+      pickFrom(c32, null, Math.round(slipCount * 0.6), 2, maxBallCap + 2);
+      pickFrom(c41, null, slipCount, 2, maxBallCap + 2);
+      pickFrom(c32, null, Math.round(slipCount * 0.6), 3, maxBallCap + 4);
+      pickFrom(c41, null, slipCount, 3, maxBallCap + 4);
+      pickFrom(c32, null, slipCount, 3, slipCount);
+      pickFrom(c41, null, slipCount, 4, slipCount);
+      pickFrom(c32, null, slipCount, 4, slipCount);
     }
 
     return {
@@ -1450,6 +1475,138 @@ function predictStep(
     return selectTopKSubset(cs, ss, K);
   };
 
+  // Anti-Collapse Wide-Board Shield: hedges Wing 1's concentrated sniper anchors by selecting
+  // orthogonal 5-ball lines from remaining high-signal balls (eliminates 10/10 single-anchor collapse).
+  const buildAntiCollapseWideShield = (
+    existingSlips: TaggedSlip[],
+    needCount: number,
+    pMat: Float64Array
+  ): TaggedSlip[] => {
+    if (needCount <= 0) return [];
+    const existingBallUse = new Int32Array(36);
+    const existingSet = new Set<number>();
+    for (let i = 0; i < existingSlips.length; i++) {
+      const ci = existingSlips[i].idx;
+      existingSet.add(ci);
+      existingBallUse[C0[ci]]++;
+      existingBallUse[C1[ci]]++;
+      existingBallUse[C2[ci]]++;
+      existingBallUse[C3[ci]]++;
+      existingBallUse[C4[ci]]++;
+    }
+
+    // Unified causal ball score combining Split-HC Markov + full 3-Lens (DOW + All-Time + EWMA + Lag-1/6 + Poisson)
+    const ldPerS = new Float64Array(36);
+    for (let b = 1; b <= 35; b++) ldPerS[b] = st.ldCnt[b % 10] / LD_AVAIL_35[b % 10];
+    const zLdS = normZ(ldPerS);
+    const shieldSc = new Float64Array(36);
+    for (let b = 1; b <= 35; b++) {
+      const base3L = 1.4 * zDow[b] + 0.95 * zMwAll[b] + 0.65 * zLdS[b] + (PRIMES_35[b] ? 0.35 : 0);
+      const s3L = drRaw[b] < 8
+        ? base3L + 1.25 * zLagStd[b] + 0.55 * zMwEwma80[b]
+        : base3L + 1.35 * zPois[b];
+      const splitS = drRaw[b] < 8 ? zHotMk[b] : zColdMk[b];
+      shieldSc[b] = 0.55 * splitS + 0.45 * s3L;
+    }
+
+    const anchorBan = Math.max(3, Math.ceil(existingSlips.length * 0.5));
+    let eligible = Array.from({ length: 35 }, (_, k) => k + 1)
+      .filter((b) => existingBallUse[b] < anchorBan)
+      .sort((a, b) => (shieldSc[b] - existingBallUse[b] * 0.45) - (shieldSc[a] - existingBallUse[a] * 0.45) || a - b)
+      .slice(0, 17);
+    if (eligible.length < 12) {
+      eligible = Array.from({ length: 35 }, (_, k) => k + 1)
+        .sort((a, b) => (shieldSc[b] - existingBallUse[b] * 0.65) - (shieldSc[a] - existingBallUse[a] * 0.65) || a - b)
+        .slice(0, 17);
+    }
+
+    const L = eligible.length;
+    const cands: { ci: number; sc: number }[] = [];
+    for (let i0 = 0; i0 < L - 4; i0++) {
+      const a = eligible[i0], a36 = a * 36;
+      const sa = shieldSc[a] - existingBallUse[a] * 0.35;
+      for (let i1 = i0 + 1; i1 < L - 3; i1++) {
+        const b = eligible[i1], b36 = b * 36;
+        const sb = sa + shieldSc[b] - existingBallUse[b] * 0.35 + 0.25 * pMat[a36 + b];
+        for (let i2 = i1 + 1; i2 < L - 2; i2++) {
+          const c = eligible[i2], c36 = c * 36;
+          const sc3 = sb + shieldSc[c] - existingBallUse[c] * 0.35 + 0.25 * (pMat[a36 + c] + pMat[b36 + c]);
+          for (let i3 = i2 + 1; i3 < L - 1; i3++) {
+            const d = eligible[i3], d36 = d * 36;
+            const sc4 = sc3 + shieldSc[d] - existingBallUse[d] * 0.35 + 0.25 * (pMat[a36 + d] + pMat[b36 + d] + pMat[c36 + d]);
+            for (let i4 = i3 + 1; i4 < L; i4++) {
+              const e = eligible[i4];
+              const ci = sort5AndIndex(a, b, c, d, e);
+              if (existingSet.has(ci)) continue;
+              const n0 = C0[ci], n1 = C1[ci], n2 = C2[ci], n3 = C3[ci], n4 = C4[ci];
+              const sum = n0 + n1 + n2 + n3 + n4;
+              if (sum < 58 || sum > 122) continue;
+              if (maxRunLen5(n0, n1, n2, n3, n4) >= 3) continue;
+              const odd = (n0 & 1) + (n1 & 1) + (n2 & 1) + (n3 & 1) + (n4 & 1);
+              if (odd === 0 || odd === 5) continue;
+              const sc =
+                sc4 +
+                shieldSc[e] -
+                existingBallUse[e] * 0.35 +
+                0.25 * (pMat[a36 + e] + pMat[b36 + e] + pMat[c36 + e] + pMat[d36 + e]);
+              cands.push({ ci, sc });
+            }
+          }
+        }
+      }
+    }
+    cands.sort((x, y) => y.sc - x.sc || x.ci - y.ci);
+
+    const out: TaggedSlip[] = [];
+    const newUse = new Int32Array(36);
+    const baseCap = Math.max(2, Math.ceil(needCount * 0.45));
+    const tryPick = (ovExt: number, ovInt: number, capNew: number) => {
+      for (let i = 0; i < cands.length && out.length < needCount; i++) {
+        const ci = cands[i].ci;
+        if (existingSet.has(ci)) continue;
+        if (
+          newUse[C0[ci]] >= capNew ||
+          newUse[C1[ci]] >= capNew ||
+          newUse[C2[ci]] >= capNew ||
+          newUse[C3[ci]] >= capNew ||
+          newUse[C4[ci]] >= capNew
+        ) {
+          continue;
+        }
+        const lo = CMLO[ci], hi = CMHI[ci];
+        let ok = true;
+        for (let p = 0; p < existingSlips.length; p++) {
+          const eci = existingSlips[p].idx;
+          if (popOv(lo, hi, CMLO[eci], CMHI[eci]) > ovExt) { ok = false; break; }
+        }
+        if (!ok) continue;
+        for (let p = 0; p < out.length; p++) {
+          const oci = out[p].idx;
+          if (popOv(lo, hi, CMLO[oci], CMHI[oci]) > ovInt) { ok = false; break; }
+        }
+        if (!ok) continue;
+        existingSet.add(ci);
+        newUse[C0[ci]]++;
+        newUse[C1[ci]]++;
+        newUse[C2[ci]]++;
+        newUse[C3[ci]]++;
+        newUse[C4[ci]]++;
+        out.push({
+          idx: ci,
+          score: cands[i].sc,
+          regime: "ANTI_COLLAPSE_WIDE_SHIELD",
+          regimeLabel: "Anti-Collapse Wide Shield"
+        });
+      }
+    };
+
+    tryPick(2, 2, baseCap);
+    if (out.length < needCount) tryPick(3, 2, baseCap + 1);
+    if (out.length < needCount) tryPick(3, 3, baseCap + 2);
+    if (out.length < needCount) tryPick(4, 4, needCount + 5);
+    return out;
+  };
+
   let slips: TaggedSlip[] = [];
 
   if (mode === "split-poisson") {
@@ -1477,8 +1634,16 @@ function predictStep(
 
     const used = new Set<number>();
     const out: TaggedSlip[] = [];
-    // Stage 1: Top 8 slips from SplitHC 3H+2D Poisson RRF
-    for (let i = 0; i < headSplitRrf.length && out.length < Math.min(8, slipCount); i++) {
+    // Tri-Manifold Anti-Collapse Dual-Stage:
+    //  Stage-1 (60%): SplitHC 3H+2D RRF Sniper Core (preserves exact 5/5 strikes)
+    //  Stage-2 (20%): 4H+1D Carry-1 Sniper (preserves 4/5+ carryover hits)
+    //  Stage-3 (20%): Anti-Collapse Wide-Board Shield (eliminates 10/10 single-anchor collapse)
+    const shieldTarget = Math.max(2, Math.round(slipCount * 0.2));
+    const carryTarget = Math.max(2, Math.round(slipCount * 0.2));
+    const stage1Cap = Math.min(8, Math.max(6, slipCount - shieldTarget - carryTarget));
+    const preShieldCap = slipCount - shieldTarget;
+
+    for (let i = 0; i < headSplitRrf.length && out.length < stage1Cap; i++) {
       const item = headSplitRrf[i];
       if (!used.has(item.idx)) {
         used.add(item.idx);
@@ -1490,8 +1655,7 @@ function predictStep(
         });
       }
     }
-    // Stage 2: Remaining slips from 4H+1D Single-Anchor Carryover Sniper (PairLift 0.45)
-    for (let i = 0; i < L3.length && out.length < slipCount; i++) {
+    for (let i = 0; i < L3.length && out.length < preShieldCap; i++) {
       const item = L3[i];
       if (!used.has(item.idx)) {
         used.add(item.idx);
@@ -1503,22 +1667,69 @@ function predictStep(
         });
       }
     }
-    slips = out;
+    const shieldSlips = buildAntiCollapseWideShield(out, slipCount - out.length, pairLift);
+    slips = [...out, ...shieldSlips];
   } else {
-    // master-rrf: 6-Leg Full-Universe RRF
+    // master-rrf: Tri-Manifold Anti-Collapse 6-Leg RRF:
+    //  Wing 1 (60%): Top 6-Leg Full-Universe RRF Sniper Core
+    //  Wing 2 (20%): Exposure-Diversified Carry-1 / Multi-kNN Genetic Strike
+    //  Wing 3 (20%): Anti-Collapse Wide-Board Shield (eliminates 10/10 anchor collapse)
     const L1 = runSplit3H2D(zHotMk, zColdMk, pairLift, 0.35, 60);
     const L2 = runSplit3H2D(zHotEwma, zColdEwma, pairBlend80, 0.35, 60);
     const L3 = runNat4H1D1C(pairLift, 0.60, 0, 50);
     const L4 = runNat4H1D1C(pairFull120 || pairLift, 0.70, 0.35, 50);
     const L5 = runVoteGen(60);
     const L6 = runSplit3H2D(zHotMk, zColdMk, pairLift, 0.35, 60, inPrev6, 1);
-    const fused = makeRrf([L1, L2, L3, L4, L5, L6], [1.2, 1.15, 1.2, 1.0, 0.9, 1.0], 8, slipCount);
-    slips = fused.map((x) => ({
-      idx: x.idx,
-      score: x.score,
-      regime: "MASTER_6LEG_RRF",
-      regimeLabel: "6-Leg Master RRF"
-    }));
+
+    const shieldTarget = Math.max(2, Math.round(slipCount * 0.2));
+    const orthoTarget = Math.max(2, Math.round(slipCount * 0.2));
+    const coreTarget = Math.max(6, slipCount - shieldTarget - orthoTarget);
+
+    const fusedFull = makeRrf([L1, L2, L3, L4, L5, L6], [1.2, 1.15, 1.2, 1.0, 0.9, 1.0], 8, 80);
+    const orthoPool = makeRrf([L3, L4, L5], [1.2, 1.0, 1.1], 6, 60);
+
+    const used = new Set<number>();
+    const out: TaggedSlip[] = [];
+    const coreBallUse = new Int32Array(36);
+    for (let i = 0; i < fusedFull.length && out.length < coreTarget; i++) {
+      const x = fusedFull[i];
+      used.add(x.idx);
+      coreBallUse[C0[x.idx]]++; coreBallUse[C1[x.idx]]++; coreBallUse[C2[x.idx]]++; coreBallUse[C3[x.idx]]++; coreBallUse[C4[x.idx]]++;
+      out.push({
+        idx: x.idx,
+        score: x.score,
+        regime: "MASTER_6LEG_RRF",
+        regimeLabel: "6-Leg Master RRF"
+      });
+    }
+
+    // Identify Wing-1 overloaded anchors (>= 65% of core) and ensure Wing 2 carries at most 1 of them
+    const hotAnchorCut = Math.max(4, Math.ceil(coreTarget * 0.65));
+    const preShieldCap = slipCount - shieldTarget;
+    for (let pass = 0; pass < 2 && out.length < preShieldCap; pass++) {
+      const list = pass === 0 ? orthoPool : fusedFull;
+      for (let i = 0; i < list.length && out.length < preShieldCap; i++) {
+        const x = list[i];
+        if (used.has(x.idx)) continue;
+        const ancOverlap =
+          (coreBallUse[C0[x.idx]] >= hotAnchorCut ? 1 : 0) +
+          (coreBallUse[C1[x.idx]] >= hotAnchorCut ? 1 : 0) +
+          (coreBallUse[C2[x.idx]] >= hotAnchorCut ? 1 : 0) +
+          (coreBallUse[C3[x.idx]] >= hotAnchorCut ? 1 : 0) +
+          (coreBallUse[C4[x.idx]] >= hotAnchorCut ? 1 : 0);
+        if (pass === 0 && ancOverlap > 1) continue;
+        used.add(x.idx);
+        out.push({
+          idx: x.idx,
+          score: x.score,
+          regime: "CARRY1_4H1D_SNIPER",
+          regimeLabel: "Orthogonal Carry-1 / Genetic"
+        });
+      }
+    }
+
+    const shieldSlips = buildAntiCollapseWideShield(out, slipCount - out.length, pairLift);
+    slips = [...out, ...shieldSlips];
   }
 
   return {
@@ -1539,10 +1750,10 @@ function predictStep(
 const LOTTO_STRIKE_CACHE = new Map<string, Lotto5of5StrikeOutput>();
 
 const MODE_LABELS: Record<LottoStrikeMode, string> = {
-  "3lens-wide": "3-Lens Split-HC Wide Wheel (Wed/Sat + Lag-6 + Numerology, ov <= 2)",
-  "dual-stage": "Dual-Stage 5/5 Sniper (3H+2D RRF + 4H+1D Carry-1)",
+  "3lens-wide": "3-Lens Split-HC Wide Wheel (Wed/Sat + Lag-6 + Exposure Cap <= 40%)",
+  "dual-stage": "Dual-Stage 5/5 Sniper + Anti-Collapse Wide Shield",
   "split-poisson": "SplitHC 3H+2D Poisson Markov Sniper",
-  "master-rrf": "Master 6-Leg Full-Universe RRF",
+  "master-rrf": "Master 6-Leg RRF + Anti-Collapse Wide Shield",
   "genetic-mw": "Multi-Window k-NN Vote-Stacked Genetic + Most-Won"
 };
 
@@ -1932,7 +2143,11 @@ export function runLottoPlus5of5StrikeEngine(
     sumMw += s.mostWonHits;
     sumOv += s.overdueCount;
     sumCo += s.carryoverCount;
-    if (s.regime === "CARRY1_4H1D_SNIPER" || s.regime === "THREELENS_4H1D_WIDE") stage2Count++;
+    if (
+      s.regime === "CARRY1_4H1D_SNIPER" ||
+      s.regime === "THREELENS_4H1D_WIDE" ||
+      s.regime === "ANTI_COLLAPSE_WIDE_SHIELD"
+    ) stage2Count++;
     else stage1Count++;
   }
   const slipDenom = Math.max(1, slips.length);
@@ -2050,7 +2265,7 @@ export function runLottoPlus5of5StrikeEngine(
 
   const output: Lotto5of5StrikeOutput = {
     game: "lotto-plus",
-    engineVersion: "Lotto Plus 5/5 Strike Engine v2 (3-Lens Split-HC Wide + Dual-Stage 324k)",
+    engineVersion: "Lotto Plus 5/5 Strike Engine v3 (Anti-Collapse Dual-Manifold 324k)",
     mode,
     modeLabel: MODE_LABELS[mode],
     pbStrategy,

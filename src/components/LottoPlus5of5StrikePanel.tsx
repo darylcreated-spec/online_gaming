@@ -718,6 +718,8 @@ export default function LottoPlus5of5StrikePanel() {
                           ? "bg-amber-500/15 text-amber-200 border border-amber-400/30"
                           : slip.regime === "MASTER_6LEG_RRF"
                           ? "bg-cyan-500/15 text-cyan-200 border border-cyan-400/30"
+                          : slip.regime === "ANTI_COLLAPSE_WIDE_SHIELD"
+                          ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
                           : "bg-purple-500/15 text-purple-200 border border-purple-400/30"
                       }`}
                     >
