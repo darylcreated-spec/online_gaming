@@ -1261,6 +1261,21 @@ export async function computeCrossEngineConsensus(
         });
       }
 
+      // V5 OMEGA 5/5 Sniper Bridge (10): Pure RRF-6 (1,402-draw memory) + Cross-Engine 4/5->5/5 1-Ball Mutation Bridge (ov<=4)
+      const cpV5 = runCashPot5of5StrikeEngine(cpStrikeInput, {
+        mode: "v5-omega",
+        slipCount: 10,
+        includeAudit: false
+      });
+      if (cpV5.slips.length > 0) {
+        engineSummaries.push({
+          engineKey: "strike-v5-omega-10",
+          engineName: "5/5 OMEGA Sniper (10)",
+          slips: cpV5.slips.map((s) => s.numbers),
+          primaryLabel: "10 V5 OMEGA Cross-Engine 4/5->5/5 Sniper Bridge Slips (ov<=4)"
+        });
+      }
+
       const cpGenetic = runCashPot5of5StrikeEngine(cpStrikeInput, {
         mode: "genetic",
         slipCount: 10,

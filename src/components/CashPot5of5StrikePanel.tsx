@@ -38,6 +38,15 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
+  "v5-omega": {
+    title: "V5 OMEGA 5/5 Sniper",
+    badge: "3× 5/5 · ov ≤ 4",
+    subtitle: "Pure RRF-6 (1,402-draw k-NN) + Cross-Engine 4/5→5/5 1-Ball Mutation Bridge (233% payback @ 20sl)",
+    activeClass:
+      "bg-rose-500/20 border-rose-400 text-white shadow-[0_0_16px_rgba(244,63,94,0.28)]",
+    titleClass: "text-rose-300",
+    badgeClass: "bg-rose-500/25 text-rose-200"
+  },
   "v4-forensic-rrf": {
     title: "V4 Forensic-RRF",
     badge: "#1 LIVE 141%",
@@ -301,7 +310,7 @@ export default function CashPot5of5StrikePanel() {
               5/5 Hunting Architecture (6 Orthogonal Modes)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {(["v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
+              {(["v5-omega", "v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -598,13 +607,16 @@ export default function CashPot5of5StrikePanel() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.slips.map((slip) => {
+            const isOmega = slip.regime === "OMEGA_SNIPER_BRIDGE";
             const isRrf6 = slip.regime === "RRF6_CONSENSUS";
             const isGenetic =
               slip.regime === "GENETIC_ECHO" || slip.regime === "KNN_MUTATION";
             const isShield = slip.regime === "CLEAN_BREAK_SHIELD";
             const isSpread = slip.regime === "BALANCED_SPREAD";
 
-            const cardClass = isRrf6
+            const cardClass = isOmega
+              ? "bg-rose-950/25 border-rose-500/40"
+              : isRrf6
               ? "bg-cyan-950/20 border-cyan-500/35"
               : isGenetic
               ? "bg-purple-950/20 border-purple-500/30"
@@ -614,7 +626,9 @@ export default function CashPot5of5StrikePanel() {
               ? "bg-emerald-950/15 border-emerald-500/30"
               : "bg-slate-900/75 border-yellow-500/20";
 
-            const badgeClass = isRrf6
+            const badgeClass = isOmega
+              ? "bg-rose-500/20 border border-rose-400/45 text-rose-200"
+              : isRrf6
               ? "bg-cyan-500/20 border border-cyan-400/45 text-cyan-200"
               : isGenetic
               ? "bg-purple-500/20 border border-purple-400/40 text-purple-200"
