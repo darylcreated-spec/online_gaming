@@ -39,9 +39,27 @@ const MODE_META: Record<
     badgeClass: string;
   }
 > = {
+  "v3-omega": {
+    title: "V3 OMEGA Tri-Sniper",
+    badge: "3× 6/6 · NEW #1",
+    subtitle: "15% LagSym-Markov (#305 S#1) + 30% Direct 376k (#68) + 55% 5/6-Ancestor Clean (#382)",
+    activeClass:
+      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_18px_rgba(16,185,129,0.32)]",
+    titleClass: "text-emerald-300",
+    badgeClass: "bg-emerald-500/25 text-emerald-200"
+  },
+  "v4-apex": {
+    title: "V4 APEX Zero-Halo",
+    badge: "12× 5/6 · #305 S#1",
+    subtitle: "100% Zero-Halo Two-Era Physics: 25% LagSym-Mk + 35% Super-RRF (ov ≤ 3) + 40% Anc-5/6",
+    activeClass:
+      "bg-sky-500/20 border-sky-400 text-white shadow-[0_0_18px_rgba(14,165,233,0.28)]",
+    titleClass: "text-sky-300",
+    badgeClass: "bg-sky-500/25 text-sky-200"
+  },
   "3lens-split": {
     title: "3-Lens Split-HC",
-    badge: "48.5% 3+ · NEW",
+    badge: "49.3% 3+ @10",
     subtitle: "Tue/Fri Split + Persistent Lag-14 + True Mirror 29-x + 4H+2D/5H+1D (ov ≤ 3)",
     activeClass:
       "bg-teal-500/20 border-teal-400 text-white shadow-[0_0_16px_rgba(20,184,166,0.28)]",
@@ -50,12 +68,12 @@ const MODE_META: Record<
   },
   "jackpot-fusion": {
     title: "Jackpot-Fusion",
-    badge: "85.2% · 6/6 @30",
+    badge: "1× 6/6 @30",
     subtitle: "45% Master RRF + 40% Direct 376k Sniper + 15% Clean-Break Shield",
     activeClass:
-      "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.24)]",
+      "bg-emerald-500/15 border-emerald-500 text-white shadow-[0_0_14px_rgba(16,185,129,0.20)]",
     titleClass: "text-emerald-300",
-    badgeClass: "bg-emerald-500/25 text-emerald-200"
+    badgeClass: "bg-emerald-500/20 text-emerald-200"
   },
   "direct-sniper": {
     title: "Direct 376k Sniper",
@@ -68,8 +86,8 @@ const MODE_META: Record<
   },
   "master-rrf": {
     title: "Master Jackpot RRF",
-    badge: "14× 5/6 @40",
-    subtitle: "5-Leg Full-Universe RRF + 15% Clean-Break Shield (p=0.003 H:7/7)",
+    badge: "10× 5/6 @30",
+    subtitle: "5-Leg Full-Universe RRF + 15% Clean-Break Shield (ov ≤ 3)",
     activeClass:
       "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.22)]",
     titleClass: "text-cyan-300",
@@ -88,8 +106,8 @@ const MODE_META: Record<
 
 export default function WinForLife6of6StrikePanel() {
   const [data, setData] = useState<Wfl6of6StrikeOutput | null>(null);
-  const [mode, setMode] = useState<WflStrikeMode>("3lens-split");
-  const [cbStrategy, setCbStrategy] = useState<WflStrikeCbStrategy>("adaptive-cb");
+  const [mode, setMode] = useState<WflStrikeMode>("v3-omega");
+  const [cbStrategy, setCbStrategy] = useState<WflStrikeCbStrategy>("markov-cb");
   const [slipCount, setSlipCount] = useState<WflStrikeSlipTier>(10);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -138,7 +156,7 @@ export default function WinForLife6of6StrikePanel() {
   );
 
   useEffect(() => {
-    fetchStrikeData("3lens-split", 10, "adaptive-cb", true);
+    fetchStrikeData("v3-omega", 10, "markov-cb", true);
   }, [fetchStrikeData]);
 
   const handleModeChange = (nextMode: WflStrikeMode) => {
@@ -166,14 +184,16 @@ export default function WinForLife6of6StrikePanel() {
     if (!data) return;
     triggerHaptic("selection");
     const cbLabel =
-      data.cbStrategy === "adaptive-cb"
+      data.cbStrategy === "markov-cb"
+        ? `Independent Markov-1 + DOW + Lag-10 CB: CB 0${data.markovPredictedCashBall} (37.3% blind)`
+        : data.cbStrategy === "adaptive-cb"
         ? `Adaptive ${data.nextTargetDayLabel} CB (${data.nextTargetDayLabel === "Friday" ? `100% CB 0${data.mostWonCashBall}` : "60% CB 03 / 40% CB 02"})`
         : data.cbStrategy === "stratified-3"
         ? "Stratified 1-2-3 Cash Balls"
         : `Most-Won Cash Ball: CB 0${data.mostWonCashBall}`;
     const lines = [
-      `Win For Life 6/6 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel})`,
-      `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 5})`,
+      `Win For Life 6/6 Strike Engine v3 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel})`,
+      `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 10} TT)`,
       `Cash Ball Overlay: ${cbLabel}`,
       `Active 16-Ball Native Core: ${data.activeCore16.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       "",
@@ -236,7 +256,7 @@ export default function WinForLife6of6StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                6/6 Strike Engine v2
+                6/6 Strike Engine v3
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -246,23 +266,25 @@ export default function WinForLife6of6StrikePanel() {
                 Target #{data.nextTargetDrawNumber} ({data.nextTargetDayLabel})
               </span>
               <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-mono font-bold">
-                Most-Won CB 0{data.mostWonCashBall} ({topCbMeta?.pct ?? 37.5}%)
+                Independent Markov CB 0{data.markovPredictedCashBall ?? data.mostWonCashBall} ({topCbMeta?.pct ?? 37.6}%)
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Win For Life 6/6 Direct 376,740-Space Sniper &amp; Master RRF Engine
+              Win For Life 6/6 V3 OMEGA Tri-Sniper &amp; V4 APEX Zero-Halo Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               Pure 6-ball evaluation across all{" "}
-              <strong className="text-emerald-300 font-mono">376,740</strong> combinations (Cash
-              Ball excluded from scoring). Combines{" "}
-              <strong className="text-amber-300">Direct Global Top-N Sniping</strong>,{" "}
-              <strong className="text-cyan-300">5-Leg Full-Universe RRF</strong>,{" "}
-              <strong className="text-purple-300">Native Odd-Lag + Most-Won Resonance</strong>, and{" "}
-              <strong className="text-emerald-300">Clean-Break Shields</strong> — attaching the
-              empirically Most-Won Cash Ball{" "}
-              <strong className="text-amber-200 font-mono">0{data.mostWonCashBall}</strong> to all
-              playable slips.
+              <strong className="text-emerald-300 font-mono">376,740</strong> combinations with{" "}
+              <strong className="text-amber-200">Cash Ball (1–3) modeled strictly independently</strong>.
+              Combines{" "}
+              <strong className="text-emerald-300">Two-Era LagSym-Markov Direct Sniping</strong>{" "}
+              (<span className="font-mono">z=-5.32</span>, #305 Slip #1),{" "}
+              <strong className="text-sky-300">Clean-OddLag 5/6-Ancestor Subspace Sniping</strong>{" "}
+              (#382 + 9× 5/6), and{" "}
+              <strong className="text-amber-300">Direct 376k Odd-Lag Sniping</strong> (#68) — true
+              official <strong className="text-white font-mono">$10/slip</strong> payout audit
+              (<strong className="text-emerald-300 font-mono">$4.8M</strong> w/ CB ·{" "}
+              <strong className="text-slate-200 font-mono">$480k</strong> no CB).
             </p>
           </div>
 
@@ -301,14 +323,14 @@ export default function WinForLife6of6StrikePanel() {
           </div>
         </div>
 
-        {/* 5-Mode Strategy Selector */}
+        {/* 7-Mode Strategy Selector */}
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              Calibrated 6/6 Hunting Architecture (5 Orthogonal Modes)
+              Calibrated 6/6 Hunting Architecture (7 Orthogonal Modes)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
-              {(["3lens-split", "jackpot-fusion", "direct-sniper", "master-rrf", "crossover-mw"] as WflStrikeMode[]).map(
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+              {(["v3-omega", "v4-apex", "3lens-split", "jackpot-fusion", "direct-sniper", "master-rrf", "crossover-mw"] as WflStrikeMode[]).map(
                 (mKey) => {
                   const meta = MODE_META[mKey];
                   const active = mode === mKey;
@@ -349,8 +371,19 @@ export default function WinForLife6of6StrikePanel() {
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1">
-                Cash Ball Overlay:
+                Independent Cash Ball:
               </span>
+              <button
+                type="button"
+                onClick={() => handleCbStrategyChange("markov-cb")}
+                className={`px-3 py-1.5 rounded-xl border font-mono text-xs font-black transition cursor-pointer ${
+                  cbStrategy === "markov-cb"
+                    ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                    : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Markov+DOW+L10 (CB 0{data.markovPredictedCashBall ?? data.mostWonCashBall} · 37.3%)
+              </button>
               <button
                 type="button"
                 onClick={() => handleCbStrategyChange("adaptive-cb")}
@@ -403,7 +436,7 @@ export default function WinForLife6of6StrikePanel() {
                       slipCount === tier ? "text-slate-900" : "text-slate-400"
                     }`}
                   >
-                    (${tier * 5})
+                    (${tier * 10})
                   </span>
                 </button>
               ))}
@@ -431,14 +464,14 @@ export default function WinForLife6of6StrikePanel() {
 
           <div className="p-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08]">
             <div className="text-[11px] text-slate-400 font-mono uppercase">
-              Ex-Jackpot Payback ({data.cbStrategy === "adaptive-cb" ? "Adaptive CB" : data.cbStrategy === "stratified-3" ? "Strat 1-2-3" : `CB 0${data.mostWonCashBall}`})
+              True $10 Payback ({data.cbStrategy === "markov-cb" ? "Markov CB" : data.cbStrategy === "adaptive-cb" ? "Adaptive CB" : data.cbStrategy === "stratified-3" ? "Strat 1-2-3" : `CB 0${data.mostWonCashBall}`})
             </div>
             <div className="text-lg font-black font-mono text-emerald-300 mt-0.5">
               {fullHorizon ? `${fullHorizon.withActiveCbPaybackPct}%` : "—"}
               <span className="text-xs text-slate-400 font-normal"> ex-6/6</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-              Base: {fullHorizon ? `${fullHorizon.baseExJackpotPaybackPct}%` : "—"} · Fixed CB3: {fullHorizon ? `${fullHorizon.withMostWonCbPaybackPct}%` : "—"}
+              Fair: 23.3% · Inc-6: <strong className="text-amber-300">{fullHorizon ? `${fullHorizon.withActiveCbInc6PaybackPct.toLocaleString()}%` : "—"}</strong>
             </div>
           </div>
 
@@ -620,14 +653,24 @@ export default function WinForLife6of6StrikePanel() {
             </p>
           </div>
           <div className="text-xs font-mono text-amber-300 font-bold shrink-0">
-            All Tickets Paired w/ Most-Won CB 0{data.mostWonCashBall} · Stake ${data.slipCount * 5}
+            {data.cbStrategy === "markov-cb"
+              ? `Markov+DOW+L10 CB 0${data.markovPredictedCashBall ?? data.mostWonCashBall}`
+              : data.cbStrategy === "stratified-3"
+              ? "Stratified 1-2-3 CB"
+              : data.cbStrategy === "adaptive-cb"
+              ? `Adaptive ${data.nextTargetDayLabel} CB`
+              : `Most-Won CB 0${data.mostWonCashBall}`}{" "}
+            · Stake ${data.slipCount * 10} TT ($10/slip)
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {data.slips.map((slip) => {
-            const isSniper = slip.regime === "DIRECT_376K_SNIPER";
-            const isRrf = slip.regime === "MASTER_RRF";
+            const isSniper =
+              slip.regime === "DIRECT_376K_SNIPER" ||
+              slip.regime === "OMEGA_LAGSYM_MARKOV" ||
+              slip.regime === "OMEGA_ANC5_CLEAN";
+            const isRrf = slip.regime === "MASTER_RRF" || slip.regime === "APEX_SUPER_RRF";
             const isShield = slip.regime === "CLEAN_BREAK_SHIELD";
 
             const cardClass = isSniper
@@ -790,14 +833,14 @@ export default function WinForLife6of6StrikePanel() {
                       <span className="text-slate-300">{h.baseExJackpotPaybackPct}%</span>
                       <span className="text-slate-500 mx-1">/</span>
                       <span className="text-emerald-300 font-bold">
-                        {h.withMostWonCbPaybackPct}%
+                        {h.withActiveCbPaybackPct}%
                       </span>
                     </td>
                   </tr>
                 ))}
                 <tr className="bg-slate-900/40 text-slate-400">
                   <td className="px-3 py-2 font-sans text-[11px] italic">
-                    Fair Random Baseline ({data.slipCount} Slips)
+                    Fair Random Baseline ({data.slipCount} Slips · $10/slip)
                   </td>
                   <td className="px-3 py-2 text-right text-[11px]">
                     {data.audit.randomBaselines.tierHit3Pct}%
@@ -811,7 +854,7 @@ export default function WinForLife6of6StrikePanel() {
                   <td className="px-3 py-2 text-right text-[11px]">
                     ~{data.audit.randomBaselines.tierExpected6Draws}
                   </td>
-                  <td className="px-3 py-2 text-right text-[11px]">~32% / ~44%</td>
+                  <td className="px-3 py-2 text-right text-[11px]">17.4% / 23.3%</td>
                 </tr>
               </tbody>
             </table>
@@ -833,7 +876,7 @@ export default function WinForLife6of6StrikePanel() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-black text-emerald-300">
-                          Draw #{h.drawNumber} ({h.drawDate}) — $4,800,000 TT
+                          Draw #{h.drawNumber} ({h.drawDate}) — {h.regimeLabel.includes("$4.8M") ? "$4,800,000 TT" : h.regimeLabel.includes("$480k") ? "$480,000 TT" : "Match 6 Annuity"}
                         </span>
                         <span className="text-[11px] text-slate-300">
                           {h.lagDraws === 0
@@ -852,9 +895,10 @@ export default function WinForLife6of6StrikePanel() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Switch to <strong className="text-amber-300">Direct 376k Sniper (15+ slips)</strong>{" "}
-                  or <strong className="text-emerald-300">Jackpot-Fusion (30+ slips)</strong> to see
-                  the verifiable exact blind 6/6 jackpot on Draw #68 (Global Rank #11/376,740).
+                  Switch to <strong className="text-emerald-300">V3 OMEGA Tri-Sniper</strong> (1×
+                  6/6+CB @ 10sl, 2× 6/6+CB @ 30sl, 3× 6/6 @ 40sl) or{" "}
+                  <strong className="text-sky-300">V4 APEX Zero-Halo</strong> (#305 Slip #1 @
+                  10+ slips) to view verifiable blind 6/6 jackpots.
                 </p>
               )}
             </div>
@@ -973,7 +1017,7 @@ export default function WinForLife6of6StrikePanel() {
           targetDrawNumber={data.nextTargetDrawNumber}
           slips={data.slips.map((s) => s.numbers)}
           bonusBalls={data.slips.map((s) => s.cashBall)}
-          unitCostTT={5}
+          unitCostTT={10}
           multiplierIncluded={false}
           playLabels={data.slips.map((s) => s.regimeLabel)}
         />

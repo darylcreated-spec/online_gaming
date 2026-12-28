@@ -40,17 +40,21 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const modeParam = searchParams.get("mode");
     const mode: WflStrikeMode =
+      modeParam === "v3-omega" ||
+      modeParam === "v4-apex" ||
       modeParam === "3lens-split" ||
       modeParam === "jackpot-fusion" ||
       modeParam === "direct-sniper" ||
       modeParam === "master-rrf" ||
       modeParam === "crossover-mw"
         ? modeParam
-        : "3lens-split";
+        : "v3-omega";
 
     const cbParam = searchParams.get("cbStrategy");
     const cbStrategy: WflStrikeCbStrategy =
-      cbParam === "most-won" || cbParam === "stratified-3" ? cbParam : "adaptive-cb";
+      cbParam === "markov-cb" || cbParam === "adaptive-cb" || cbParam === "most-won" || cbParam === "stratified-3"
+        ? cbParam
+        : "markov-cb";
 
     const slipsParam = Number(searchParams.get("slips") || 10);
     const slipCount: WflStrikeSlipTier =

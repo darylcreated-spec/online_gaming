@@ -227,7 +227,7 @@ function scoreLockedEngineOnDraw(
       if (m > bestMatch) bestMatch = m;
       const cbHit = bVal !== undefined && actualBonus !== undefined && Number(bVal) === Number(actualBonus);
       const mult = cbHit ? 2 : 1;
-      if (m === 6) payout += 4800000;
+      if (m === 6) payout += cbHit ? 4800000 : 480000;
       else if (m === 5) payout += 1000 * mult;
       else if (m === 4) payout += 50 * mult;
       else if (m === 3) payout += 10 * mult;
@@ -402,6 +402,8 @@ function friendlyChampionLabel(game: string, engineName: string): string {
   if (engineName.includes("RNG Lab")) return "Smart Balanced Leader";
   if (engineName.includes("Quant 100%")) return "Full-Archive Live #1";
   if (engineName.includes("OMNI-BOX")) return "Proven 24-Way Box #1";
+  if (engineName.includes("V4 APEX")) return "Zero-Halo 6/6 Leader";
+  if (engineName.includes("V3 OMEGA")) return "6/6 Tri-Sniper Leader";
   if (engineName.includes("V6 APEX")) return "12-Yr Markov-kNN Leader";
   if (engineName.includes("OMEGA Sniper")) return "5/5 Jackpot Sniper";
   if (engineName.includes("V4 Forensic-RRF")) return "Live Profit Leader";
@@ -911,9 +913,16 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     const wflLeader = analyzeAdaptiveGameLeader(
       "win-for-life",
       gradedByGame.get("win-for-life") || [],
-      ["Quant 100% Sieve", "6/6 3-Lens Split-HC (10)", "6/6 Jackpot-Fusion (10)", "Lucky 7 Engine"],
+      [
+        "Quant 100% Sieve",
+        "6/6 V3 OMEGA Tri-Sniper (10)",
+        "6/6 V4 APEX Zero-Halo (10)",
+        "6/6 3-Lens Split-HC (10)",
+        "6/6 Jackpot-Fusion (10)",
+        "Lucky 7 Engine"
+      ],
       35,
-      "Quant 100% Sieve"
+      "6/6 V3 OMEGA Tri-Sniper (10)"
     );
     const lockedSlips = getPendingEngineSlips("win-for-life", nextWflDraw, wflLeader.championEngineName);
     const hasLockedWithBonus =
@@ -921,9 +930,9 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     const wflFusion = hasLockedWithBonus
       ? null
       : runWinForLife6of6StrikeEngine(wflDraws, {
-          mode: "jackpot-fusion",
+          mode: "v3-omega",
           slipCount: 10,
-          cbStrategy: "adaptive-cb",
+          cbStrategy: "markov-cb",
           includeAudit: false
         });
     const topCb =

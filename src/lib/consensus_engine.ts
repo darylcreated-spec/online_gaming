@@ -271,7 +271,7 @@ function scoreOfficialSlipPayoutTT(
     if (matchCount === 1 && pbHit) return { matchCount, payoutTT: 5, isWin: true };
     return { matchCount, payoutTT: 0, isWin: false };
   }
-  // Win For Life (6/28 + Cash Ball 1-3 doubles Match 3+)
+  // Win For Life (6/28 + Cash Ball 1-3: 6/6+CB = $4.8M, 6/6 no CB = $480k, Match 3-5 doubled by CB)
   const cbHit =
     slipBonus !== undefined &&
     actualBonus !== undefined &&
@@ -279,7 +279,7 @@ function scoreOfficialSlipPayoutTT(
     Number(slipBonus) <= 3 &&
     Number(slipBonus) === Number(actualBonus);
   const mult = cbHit ? 2 : 1;
-  if (matchCount === 6) return { matchCount, payoutTT: 4800000, isWin: true };
+  if (matchCount === 6) return { matchCount, payoutTT: cbHit ? 4800000 : 480000, isWin: true };
   if (matchCount === 5) return { matchCount, payoutTT: 1000 * mult, isWin: true };
   if (matchCount === 4) return { matchCount, payoutTT: 50 * mult, isWin: true };
   if (matchCount === 3) return { matchCount, payoutTT: 10 * mult, isWin: true };
@@ -1420,10 +1420,40 @@ export async function computeCrossEngineConsensus(
             cashBall: cb >= 1 && cb <= 3 ? cb : 1
           };
         });
+        const wflOmega = runWinForLife6of6StrikeEngine(wflStrikeInput, {
+          mode: "v3-omega",
+          slipCount: 10,
+          cbStrategy: "markov-cb",
+          includeAudit: false
+        });
+        if (wflOmega.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-wfl-v3-omega-10",
+            engineName: "6/6 V3 OMEGA Tri-Sniper (10)",
+            slips: wflOmega.slips.map((s) => s.numbers),
+            bonusBalls: wflOmega.slips.map((s) => s.cashBall),
+            primaryLabel: `10 V3 OMEGA Tri-Sniper Slips (LagSym-Markov + Direct 376k + 5/6-Ancestor · Markov CB)`
+          });
+        }
+        const wflApex = runWinForLife6of6StrikeEngine(wflStrikeInput, {
+          mode: "v4-apex",
+          slipCount: 10,
+          cbStrategy: "markov-cb",
+          includeAudit: false
+        });
+        if (wflApex.slips.length > 0) {
+          engineSummaries.push({
+            engineKey: "strike-wfl-v4-apex-10",
+            engineName: "6/6 V4 APEX Zero-Halo (10)",
+            slips: wflApex.slips.map((s) => s.numbers),
+            bonusBalls: wflApex.slips.map((s) => s.cashBall),
+            primaryLabel: `10 V4 APEX Zero-Halo Two-Era Slips (LagSym-Markov + Super RRF + 5/6-Ancestor · Markov CB)`
+          });
+        }
         const wfl3Lens = runWinForLife6of6StrikeEngine(wflStrikeInput, {
           mode: "3lens-split",
           slipCount: 10,
-          cbStrategy: "adaptive-cb",
+          cbStrategy: "markov-cb",
           includeAudit: false
         });
         if (wfl3Lens.slips.length > 0) {
