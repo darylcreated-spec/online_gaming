@@ -38,6 +38,11 @@ import {
   TrevorHistoricalDraw
 } from "@/lib/trevor_engine";
 import { executeLucky7Engine } from "@/lib/lucky7_engine";
+import { runPlayWheOmniStrikeEngine } from "@/lib/playwhe_omni_strike_engine";
+import { runPick4OmniBoxEngine } from "@/lib/pick4_4of4_omni_engine";
+import { runCashPot5of5StrikeEngine } from "@/lib/cashpot_5of5_strike_engine";
+import { runLottoPlus5of5StrikeEngine } from "@/lib/lotto_5of5_strike_engine";
+import { runWinForLife6of6StrikeEngine } from "@/lib/winforlife_6of6_strike_engine";
 
 export interface EngineLogEntry {
   id: number;
@@ -1077,7 +1082,7 @@ export function computeDynamicMultiDrawWindowRates(
     const marks: number[] = Array.isArray(coreOrPortfolio[0])
       ? (coreOrPortfolio as number[][])[0]
       : (coreOrPortfolio as number[]);
-    const markSet = new Set(marks.slice(0, 5));
+    const markSet = new Set(marks.slice(0, Math.max(5, Math.min(10, marks.length))));
 
     let w1 = 0;
     sample.forEach(d => {
@@ -1109,7 +1114,7 @@ export function computeDynamicMultiDrawWindowRates(
       window_1_draw: Math.round((w1 / sample.length) * 1000) / 10,
       window_3_draw: Math.round((w3 / count3) * 1000) / 10,
       window_5_draw: Math.round((w5 / count5) * 1000) / 10,
-      description: "5-Mark Tactical Rebound Capture"
+      description: `${markSet.size}-Mark Tactical Rebound Capture`
     };
   } else if (gameKey === "pick4") {
     const sets: number[][] = Array.isArray(coreOrPortfolio[0])
@@ -1388,6 +1393,57 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
             simulated_bet_tt: lucky7PwMarks.length * 1.0
           });
           recordedCount++;
+
+          // 6. PLAY WHE OMNI STRIKE ENGINES (1/36 OMNI Bandit & 3-Lens Slot-Regime, 10 marks)
+          if (draws.length >= 120) {
+            const pwOmniHist = draws.slice(-11500).map(d => ({
+              drawNumber: d.draw_number,
+              drawDate: d.draw_date,
+              drawTimeSlot: d.draw_time_slot,
+              winningNumber: d.winning_number
+            }));
+            const pwBandit = runPlayWheOmniStrikeEngine(pwOmniHist, {
+              mode: "omni-bandit",
+              markCount: 10,
+              includeAudit: false
+            });
+            const pwBanditMarks = pwBandit.selectedMarks.map(m => m.markNumber);
+            if (pwBanditMarks.length > 0) {
+              await insertOrUpdateEngineLog({
+                game_key: "play-whe",
+                engine_key: "strike-pw-omni-bandit",
+                engine_name: "1/36 OMNI Bandit (10)",
+                strategy_name: "5-Expert Hedge Bandit 10-Mark Strike Portfolio",
+                target_draw_number: targetDraw,
+                target_time_slot: targetSlot,
+                predicted_numbers: pwBanditMarks,
+                wheel_slips: [pwBanditMarks],
+                simulated_bet_tt: pwBanditMarks.length * 1.0
+              });
+              recordedCount++;
+            }
+
+            const pw3Lens = runPlayWheOmniStrikeEngine(pwOmniHist, {
+              mode: "3lens-slot",
+              markCount: 10,
+              includeAudit: false
+            });
+            const pw3LensMarks = pw3Lens.selectedMarks.map(m => m.markNumber);
+            if (pw3LensMarks.length > 0) {
+              await insertOrUpdateEngineLog({
+                game_key: "play-whe",
+                engine_key: "strike-pw-3lens-slot",
+                engine_name: "1/36 3-Lens Slot-Regime (10)",
+                strategy_name: "Bayesian Slot-Lift + CD12 + Lag-20 10-Mark Strike",
+                target_draw_number: targetDraw,
+                target_time_slot: targetSlot,
+                predicted_numbers: pw3LensMarks,
+                wheel_slips: [pw3LensMarks],
+                simulated_bet_tt: pw3LensMarks.length * 1.0
+              });
+              recordedCount++;
+            }
+          }
         }
       } else if (game === "pick4") {
         const rows = await query<any>(
@@ -1511,6 +1567,36 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
               simulated_bet_tt: lucky7P4Sets.length * 1.0
             });
             recordedCount++;
+
+            // 6. PICK 4 4/4 OMNI-BOX SNIPER (5 Bandit Steiner 24-Way Boxes)
+            if (draws.length >= 120) {
+              const p4OmniHist = draws.slice(-2000).map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                drawTimeSlot: d.draw_time_slot,
+                digits: [d.digit1, d.digit2, d.digit3, d.digit4] as [number, number, number, number]
+              }));
+              const p4Omni = runPick4OmniBoxEngine(p4OmniHist, {
+                mode: "omni-24w",
+                slipCount: 5,
+                includeAudit: false
+              });
+              const p4OmniSets = p4Omni.slips.map(s => s.digits);
+              if (p4OmniSets.length > 0) {
+                await insertOrUpdateEngineLog({
+                  game_key: "pick4",
+                  engine_key: "strike-p4-omni-box",
+                  engine_name: "4/4 OMNI-BOX Sniper (5)",
+                  strategy_name: "5 Bandit Steiner 24-Way Unordered Box Sniper ($5)",
+                  target_draw_number: targetDraw,
+                  target_time_slot: forensic.nextTargetTimeSlot || formula?.targetPeriod,
+                  predicted_numbers: p4OmniSets[0],
+                  wheel_slips: p4OmniSets,
+                  simulated_bet_tt: p4OmniSets.length * 1.0
+                });
+                recordedCount++;
+              }
+            }
           }
         }
       } else if (game === "cashpot") {
@@ -1631,6 +1717,57 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
               simulated_bet_tt: lucky7CpSlips.length * 5.0
             });
             recordedCount++;
+
+            // 6. CASH POT V5 OMEGA SNIPER & V6 APEX MARKOV-kNN (10 Slips, $50)
+            if (draws.length >= 60) {
+              const cpStrikeHist = draws.map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                numbers: d.numbers,
+                multiplier: d.multiplier
+              }));
+              const cpV5 = runCashPot5of5StrikeEngine(cpStrikeHist, {
+                mode: "v5-omega",
+                slipCount: 10,
+                includeAudit: false
+              });
+              if (cpV5.slips.length > 0) {
+                const cpV5Lines = cpV5.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "cashpot",
+                  engine_key: "strike-cp-v5-omega",
+                  engine_name: "5/5 OMEGA Sniper (10)",
+                  strategy_name: "Tier-Adaptive Smart-Budget Cross-Engine 4/5->5/5 Sniper Bridge",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: cpV5Lines[0],
+                  predicted_powerball: forensic.nextCandidateSets[0].multiplier,
+                  wheel_slips: cpV5Lines,
+                  simulated_bet_tt: cpV5Lines.length * 5.0
+                });
+                recordedCount++;
+              }
+
+              const cpV6 = runCashPot5of5StrikeEngine(cpStrikeHist, {
+                mode: "v6-apex",
+                slipCount: 10,
+                includeAudit: false
+              });
+              if (cpV6.slips.length > 0) {
+                const cpV6Lines = cpV6.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "cashpot",
+                  engine_key: "strike-cp-v6-apex",
+                  engine_name: "5/5 V6 APEX Markov-kNN (10)",
+                  strategy_name: "12-Year Markov-1/2 + 3-Draw Deep k-NN + Multi-Lag PMI",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: cpV6Lines[0],
+                  predicted_powerball: forensic.nextCandidateSets[0].multiplier,
+                  wheel_slips: cpV6Lines,
+                  simulated_bet_tt: cpV6Lines.length * 5.0
+                });
+                recordedCount++;
+              }
+            }
           }
         }
       } else if (game === "lotto-plus") {
@@ -1763,6 +1900,61 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
               simulated_bet_tt: lucky7LpSlips.length * 5.0
             });
             recordedCount++;
+
+            // 6. LOTTO PLUS v3 5/5 STRIKE ENGINES (3-Lens Wide & Master 6-Leg RRF, 10/10 Stratified PB)
+            if (rawDraws.length >= 60) {
+              const lpStrikeHist = rawDraws
+                .map(d => ({
+                  drawNumber: d.draw_number,
+                  drawDate: d.draw_date,
+                  numbers: d.numbers,
+                  powerball: Math.max(1, Math.min(10, d.powerball || 1))
+                }))
+                .filter(d => d.numbers.every(n => Number.isInteger(n) && n >= 1 && n <= 36));
+              const lp3Lens = runLottoPlus5of5StrikeEngine(lpStrikeHist, {
+                mode: "3lens-wide",
+                slipCount: 10,
+                pbStrategy: "stratified-10",
+                includeAudit: false
+              });
+              if (lp3Lens.slips.length > 0) {
+                const lp3Lines = lp3Lens.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "lotto-plus",
+                  engine_key: "strike-lp-3lens-wide",
+                  engine_name: "5/5 3-Lens Split-HC Wide (10)",
+                  strategy_name: "Tri-Manifold Anti-Collapse Wide + 10/10 Stratified Powerball",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: lp3Lines[0],
+                  predicted_powerball: lp3Lens.slips[0].powerball,
+                  wheel_slips: lp3Lines,
+                  simulated_bet_tt: lp3Lines.length * 5.0
+                });
+                recordedCount++;
+              }
+
+              const lpMaster = runLottoPlus5of5StrikeEngine(lpStrikeHist, {
+                mode: "master-rrf",
+                slipCount: 10,
+                pbStrategy: "stratified-10",
+                includeAudit: false
+              });
+              if (lpMaster.slips.length > 0) {
+                const lpMLines = lpMaster.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "lotto-plus",
+                  engine_key: "strike-lp-master-rrf",
+                  engine_name: "5/5 Master 6-Leg RRF (10)",
+                  strategy_name: "6-Leg Full-Universe RRF + 10/10 Stratified Powerball",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: lpMLines[0],
+                  predicted_powerball: lpMaster.slips[0].powerball,
+                  wheel_slips: lpMLines,
+                  simulated_bet_tt: lpMLines.length * 5.0
+                });
+                recordedCount++;
+              }
+            }
           }
         }
       } else if (game === "win-for-life") {
@@ -1885,6 +2077,59 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
               simulated_bet_tt: lucky7WflSlips.length * 10.0
             });
             recordedCount++;
+
+            // 6. WIN FOR LIFE v3 6/6 STRIKE ENGINES (V3 OMEGA Tri-Sniper & V4 APEX Zero-Halo, $10/slip + Markov CB)
+            if (draws.length >= 60) {
+              const wflStrikeHist = draws.map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                numbers: d.numbers,
+                cashBall: d.cash_ball >= 1 && d.cash_ball <= 3 ? d.cash_ball : 1
+              }));
+              const wflOmega = runWinForLife6of6StrikeEngine(wflStrikeHist, {
+                mode: "v3-omega",
+                slipCount: 10,
+                cbStrategy: "markov-cb",
+                includeAudit: false
+              });
+              if (wflOmega.slips.length > 0) {
+                const wflOLines = wflOmega.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "win-for-life",
+                  engine_key: "strike-wfl-v3-omega",
+                  engine_name: "6/6 V3 OMEGA Tri-Sniper (10)",
+                  strategy_name: "LagSym-Markov + Direct 376k + 5/6-Ancestor Clean (Independent Markov CB)",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: wflOLines[0],
+                  predicted_powerball: wflOmega.markovPredictedCashBall,
+                  wheel_slips: wflOLines,
+                  simulated_bet_tt: wflOLines.length * 10.0
+                });
+                recordedCount++;
+              }
+
+              const wflApex = runWinForLife6of6StrikeEngine(wflStrikeHist, {
+                mode: "v4-apex",
+                slipCount: 10,
+                cbStrategy: "markov-cb",
+                includeAudit: false
+              });
+              if (wflApex.slips.length > 0) {
+                const wflALines = wflApex.slips.map(s => s.numbers);
+                await insertOrUpdateEngineLog({
+                  game_key: "win-for-life",
+                  engine_key: "strike-wfl-v4-apex",
+                  engine_name: "6/6 V4 APEX Zero-Halo (10)",
+                  strategy_name: "100% Zero-Halo Two-Era LagSym-Mk + Super-RRF + 5/6-Ancestor (Markov CB)",
+                  target_draw_number: targetDraw,
+                  predicted_numbers: wflALines[0],
+                  predicted_powerball: wflApex.markovPredictedCashBall,
+                  wheel_slips: wflALines,
+                  simulated_bet_tt: wflALines.length * 10.0
+                });
+                recordedCount++;
+              }
+            }
           }
         }
       }
@@ -2104,6 +2349,44 @@ export async function reconcileAndGradeEnginePredictions(): Promise<{ verifiedCo
 
       let linePowerballs: number[] | undefined = undefined;
       if (
+        gameKey === "win-for-life" &&
+        (pred.engine_key === "strike-wfl-v3-omega" || pred.engine_key === "strike-wfl-v4-apex") &&
+        pred.predicted_powerball !== null &&
+        pred.predicted_powerball !== undefined
+      ) {
+        const cbVal = Number(pred.predicted_powerball);
+        if (cbVal >= 1 && cbVal <= 3) {
+          linePowerballs = Array.from({ length: Math.max(1, wheelSlips.length || 10) }, () => cbVal);
+        }
+      } else if (
+        gameKey === "lotto-plus" &&
+        (pred.engine_key === "strike-lp-3lens-wide" || pred.engine_key === "strike-lp-master-rrf")
+      ) {
+        // Exact causal all-time 10/10 Stratified Powerball permutation strictly < targetDraw
+        try {
+          const allPbRows = await query<any>(
+            "SELECT powerball FROM draws WHERE CAST(draw_number AS INTEGER) < ?",
+            [targetDraw]
+          ).catch(() =>
+            query<any>(
+              "SELECT powerball FROM lotto_draws WHERE CAST(draw_number AS INTEGER) < ?",
+              [targetDraw]
+            )
+          ).catch(() => []);
+          const pbCnt = new Array(11).fill(0);
+          for (const r of allPbRows || []) {
+            const p = Number(r.powerball);
+            if (p >= 1 && p <= 10) pbCnt[p]++;
+          }
+          const pbOrder10 = Array.from({ length: 10 }, (_, i) => i + 1).sort(
+            (a, b) => pbCnt[b] - pbCnt[a] || (a === 2 ? -1 : b === 2 ? 1 : a - b)
+          );
+          const nSlips = Math.max(1, wheelSlips.length || 10);
+          linePowerballs = Array.from({ length: nSlips }, (_, idx) => pbOrder10[idx % 10]);
+        } catch {
+          linePowerballs = [2, 1, 3, 4, 5, 6, 7, 8, 9, 10].slice(0, Math.max(1, wheelSlips.length || 10));
+        }
+      } else if (
         gameKey === "lotto-plus" &&
         (pred.engine_key === "apex-master" ||
           pred.engine_key === "forensic-engine" ||
@@ -2553,6 +2836,59 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
               actual_numbers: [auditEntry.drawnMark],
               simulated_bet_tt: lucky7PwMarks.length * 1.0
             });
+
+            // 6. PLAY WHE 1/36 OMNI STRIKE ENGINES (OMNI Bandit & 3-Lens Slot-Regime, 10 Marks)
+            if (histSlice.length >= 60) {
+              const pwStrikeSlice = histSlice.slice(-2500).map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                drawTimeSlot: d.draw_time_slot,
+                winningNumber: d.winning_number
+              }));
+              const pwOmni = runPlayWheOmniStrikeEngine(pwStrikeSlice, {
+                mode: "omni-bandit",
+                markCount: 10,
+                includeAudit: false
+              });
+              const pwOmniMarks = pwOmni.selectedMarks.map(m => m.markNumber);
+              if (pwOmniMarks.length > 0) {
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "play-whe",
+                  engine_key: "strike-pw-omni-bandit",
+                  engine_name: "1/36 OMNI Bandit (10)",
+                  strategy_name: "5-Expert Hedge Bandit 10-Mark Strike Portfolio",
+                  target_draw_number: auditEntry.drawNumber,
+                  target_draw_date: auditEntry.drawDate,
+                  target_time_slot: auditEntry.timeSlot,
+                  predicted_numbers: pwOmniMarks,
+                  wheel_slips: [pwOmniMarks],
+                  actual_numbers: [auditEntry.drawnMark],
+                  simulated_bet_tt: pwOmniMarks.length * 1.0
+                });
+              }
+
+              const pw3Lens = runPlayWheOmniStrikeEngine(pwStrikeSlice, {
+                mode: "3lens-slot",
+                markCount: 10,
+                includeAudit: false
+              });
+              const pw3LensMarks = pw3Lens.selectedMarks.map(m => m.markNumber);
+              if (pw3LensMarks.length > 0) {
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "play-whe",
+                  engine_key: "strike-pw-3lens-slot",
+                  engine_name: "1/36 3-Lens Slot-Regime (10)",
+                  strategy_name: "Bayesian Slot-Lift + CD12 + Lag-20 10-Mark Strike",
+                  target_draw_number: auditEntry.drawNumber,
+                  target_draw_date: auditEntry.drawDate,
+                  target_time_slot: auditEntry.timeSlot,
+                  predicted_numbers: pw3LensMarks,
+                  wheel_slips: [pw3LensMarks],
+                  actual_numbers: [auditEntry.drawnMark],
+                  simulated_bet_tt: pw3LensMarks.length * 1.0
+                });
+              }
+            }
           }
         }
         await db.execute("DELETE FROM prediction_engine_logs WHERE engine_key = 'ensemble-v2'").catch(() => {});
@@ -2693,6 +3029,37 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
               actual_numbers: actualDigits,
               simulated_bet_tt: lucky7P4Sets.length * 1.0
             });
+
+            // 6. PICK 4 4/4 OMNI-BOX SNIPER (5 Bandit Steiner 24-Way Boxes, $5)
+            if (hist.length >= 120) {
+              const p4StrikeHist = hist.slice(-2000).map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                drawTimeSlot: d.draw_time_slot,
+                digits: [d.digit1, d.digit2, d.digit3, d.digit4] as [number, number, number, number]
+              }));
+              const p4Omni = runPick4OmniBoxEngine(p4StrikeHist, {
+                mode: "omni-24w",
+                slipCount: 5,
+                includeAudit: false
+              });
+              if (p4Omni.slips.length > 0) {
+                const p4OmniLines = p4Omni.slips.map(s => s.digits);
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "pick4",
+                  engine_key: "strike-p4-omni-box",
+                  engine_name: "4/4 OMNI-BOX Sniper (5)",
+                  strategy_name: "5 Bandit Steiner 24-Way Unordered Box Sniper ($5)",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  target_time_slot: actual.draw_time_slot,
+                  predicted_numbers: p4OmniLines[0],
+                  wheel_slips: p4OmniLines,
+                  actual_numbers: actualDigits,
+                  simulated_bet_tt: p4OmniLines.length * 1.0
+                });
+              }
+            }
           }
         }
       } else if (game === "cashpot") {
@@ -2822,6 +3189,61 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
               actual_powerball: actual.multiplier,
               simulated_bet_tt: lucky7CpSlips.length * 5.0
             });
+
+            // 6. CASH POT V5 OMEGA SNIPER & V6 APEX MARKOV-kNN (10 Slips, $50)
+            if (hist.length >= 60) {
+              const cpStrikeHist = hist.map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                numbers: d.numbers,
+                multiplier: d.multiplier
+              }));
+              const cpV5 = runCashPot5of5StrikeEngine(cpStrikeHist, {
+                mode: "v5-omega",
+                slipCount: 10,
+                includeAudit: false
+              });
+              if (cpV5.slips.length > 0) {
+                const cpV5Lines = cpV5.slips.map(s => s.numbers);
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "cashpot",
+                  engine_key: "strike-cp-v5-omega",
+                  engine_name: "5/5 OMEGA Sniper (10)",
+                  strategy_name: "Tier-Adaptive Smart-Budget Cross-Engine 4/5->5/5 Sniper Bridge",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: cpV5Lines[0],
+                  predicted_powerball: forensic.nextCandidateSets[0].multiplier,
+                  wheel_slips: cpV5Lines,
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.multiplier,
+                  simulated_bet_tt: cpV5Lines.length * 5.0
+                });
+              }
+
+              const cpV6 = runCashPot5of5StrikeEngine(cpStrikeHist, {
+                mode: "v6-apex",
+                slipCount: 10,
+                includeAudit: false
+              });
+              if (cpV6.slips.length > 0) {
+                const cpV6Lines = cpV6.slips.map(s => s.numbers);
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "cashpot",
+                  engine_key: "strike-cp-v6-apex",
+                  engine_name: "5/5 V6 APEX Markov-kNN (10)",
+                  strategy_name: "12-Year Markov-1/2 + 3-Draw Deep k-NN + Multi-Lag PMI",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: cpV6Lines[0],
+                  predicted_powerball: forensic.nextCandidateSets[0].multiplier,
+                  wheel_slips: cpV6Lines,
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.multiplier,
+                  simulated_bet_tt: cpV6Lines.length * 5.0
+                });
+              }
+            }
           }
         }
       } else if (game === "lotto-plus") {
@@ -2979,6 +3401,67 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
               actual_powerball: actual.powerball,
               simulated_bet_tt: lucky7LpSlips.length * 5.0
             });
+
+            // 6. LOTTO PLUS v3 5/5 STRIKE ENGINES (3-Lens Wide & Master 6-Leg RRF, 10/10 Stratified PB)
+            if (hist.length >= 60) {
+              const lpStrikeHist = hist.map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                numbers: d.numbers,
+                powerball: Math.max(1, Math.min(10, d.powerball || 1))
+              }));
+              const lp3Lens = runLottoPlus5of5StrikeEngine(lpStrikeHist, {
+                mode: "3lens-wide",
+                slipCount: 10,
+                pbStrategy: "stratified-10",
+                includeAudit: false
+              });
+              if (lp3Lens.slips.length > 0) {
+                const lp3Lines = lp3Lens.slips.map(s => s.numbers);
+                const lp3Pbs = lp3Lens.slips.map(s => s.powerball);
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "lotto-plus",
+                  engine_key: "strike-lp-3lens-wide",
+                  engine_name: "5/5 3-Lens Split-HC Wide (10)",
+                  strategy_name: "Tri-Manifold Anti-Collapse Wide + 10/10 Stratified Powerball",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: lp3Lines[0],
+                  predicted_powerball: lp3Pbs[0] || 2,
+                  line_powerballs: lp3Pbs,
+                  wheel_slips: lp3Lines,
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.powerball,
+                  simulated_bet_tt: lp3Lines.length * 5.0
+                });
+              }
+
+              const lpMaster = runLottoPlus5of5StrikeEngine(lpStrikeHist, {
+                mode: "master-rrf",
+                slipCount: 10,
+                pbStrategy: "stratified-10",
+                includeAudit: false
+              });
+              if (lpMaster.slips.length > 0) {
+                const lpMLines = lpMaster.slips.map(s => s.numbers);
+                const lpMPbs = lpMaster.slips.map(s => s.powerball);
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "lotto-plus",
+                  engine_key: "strike-lp-master-rrf",
+                  engine_name: "5/5 Master 6-Leg RRF (10)",
+                  strategy_name: "6-Leg Full-Universe RRF + 10/10 Stratified Powerball",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: lpMLines[0],
+                  predicted_powerball: lpMPbs[0] || 2,
+                  line_powerballs: lpMPbs,
+                  wheel_slips: lpMLines,
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.powerball,
+                  simulated_bet_tt: lpMLines.length * 5.0
+                });
+              }
+            }
           }
         }
       } else if (game === "win-for-life") {
@@ -3111,6 +3594,67 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
               actual_powerball: actual.cash_ball,
               simulated_bet_tt: lucky7WflSlips.length * 10.0
             });
+
+            // 6. WIN FOR LIFE v3 6/6 STRIKE ENGINES (V3 OMEGA Tri-Sniper & V4 APEX Zero-Halo, $10/slip + Markov CB)
+            if (hist.length >= 60) {
+              const wflStrikeHist = hist.map(d => ({
+                drawNumber: d.draw_number,
+                drawDate: d.draw_date,
+                numbers: d.numbers,
+                cashBall: d.cash_ball >= 1 && d.cash_ball <= 3 ? d.cash_ball : 1
+              }));
+              const wflOmega = runWinForLife6of6StrikeEngine(wflStrikeHist, {
+                mode: "v3-omega",
+                slipCount: 10,
+                cbStrategy: "markov-cb",
+                includeAudit: false
+              });
+              if (wflOmega.slips.length > 0) {
+                const wflOLines = wflOmega.slips.map(s => s.numbers);
+                const cbO = wflOmega.markovPredictedCashBall;
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "win-for-life",
+                  engine_key: "strike-wfl-v3-omega",
+                  engine_name: "6/6 V3 OMEGA Tri-Sniper (10)",
+                  strategy_name: "LagSym-Markov + Direct 376k + 5/6-Ancestor Clean (Independent Markov CB)",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: wflOLines[0],
+                  predicted_powerball: cbO,
+                  wheel_slips: wflOLines,
+                  line_powerballs: Array.from({ length: wflOLines.length }, () => cbO),
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.cash_ball,
+                  simulated_bet_tt: wflOLines.length * 10.0
+                });
+              }
+
+              const wflApex = runWinForLife6of6StrikeEngine(wflStrikeHist, {
+                mode: "v4-apex",
+                slipCount: 10,
+                cbStrategy: "markov-cb",
+                includeAudit: false
+              });
+              if (wflApex.slips.length > 0) {
+                const wflALines = wflApex.slips.map(s => s.numbers);
+                const cbA = wflApex.markovPredictedCashBall;
+                await upsertVerifiedWalkForwardLog({
+                  game_key: "win-for-life",
+                  engine_key: "strike-wfl-v4-apex",
+                  engine_name: "6/6 V4 APEX Zero-Halo (10)",
+                  strategy_name: "100% Zero-Halo Two-Era LagSym-Mk + Super-RRF + 5/6-Ancestor (Markov CB)",
+                  target_draw_number: actual.draw_number,
+                  target_draw_date: actual.draw_date,
+                  predicted_numbers: wflALines[0],
+                  predicted_powerball: cbA,
+                  wheel_slips: wflALines,
+                  line_powerballs: Array.from({ length: wflALines.length }, () => cbA),
+                  actual_numbers: actual.numbers,
+                  actual_powerball: actual.cash_ball,
+                  simulated_bet_tt: wflALines.length * 10.0
+                });
+              }
+            }
           }
         }
       }
@@ -3162,11 +3706,11 @@ export async function getEngineLeaderboardStats(
   if (gameKey && gameKey !== "all") {
     rawLogs = await query<any>(
       `SELECT * FROM prediction_engine_logs WHERE status = 'VERIFIED' AND engine_key != 'trevor-engine' AND game_key = ? ORDER BY target_draw_number DESC, id DESC LIMIT ?`,
-      [gameKey, horizon * 4]
+      [gameKey, horizon * 9]
     );
   } else {
     // Balanced multi-game query so high draw numbers (Play Whe #27550+) never starve Lotto Plus (#2575) or Win For Life (#472)
-    const perGameLimit = Math.max(120, horizon * 4);
+    const perGameLimit = Math.max(250, horizon * 9);
     const games = ["play-whe", "pick4", "cashpot", "lotto-plus", "win-for-life"];
     const perGameArrays = await Promise.all(
       games.map(g =>
@@ -3532,8 +4076,36 @@ export async function getEngineLeaderboardStats(
         };
       }
 
+      let strikeLpStratifiedPbs: number[] | undefined = undefined;
+      if (
+        g === "lotto-plus" &&
+        (champRow.engine_key === "strike-lp-3lens-wide" || champRow.engine_key === "strike-lp-master-rrf")
+      ) {
+        try {
+          const allPbRows = await query<any>("SELECT powerball FROM draws").catch(() =>
+            query<any>("SELECT powerball FROM lotto_draws")
+          ).catch(() => []);
+          const pbCnt = new Array(11).fill(0);
+          for (const r of allPbRows || []) {
+            const p = Number(r.powerball);
+            if (p >= 1 && p <= 10) pbCnt[p]++;
+          }
+          const pbOrder10 = Array.from({ length: 10 }, (_, i) => i + 1).sort(
+            (a, b) => pbCnt[b] - pbCnt[a] || (a === 2 ? -1 : b === 2 ? 1 : a - b)
+          );
+          strikeLpStratifiedPbs = Array.from({ length: targetPbLen }, (_, idx) => pbOrder10[idx % 10]);
+        } catch {}
+      }
+
       const linePowerballs =
-        (g === "lotto-plus" || g === "win-for-life") && stratifiedBonusBalls && stratifiedBonusBalls.length > 0
+        g === "win-for-life" &&
+        (champRow.engine_key === "strike-wfl-v3-omega" || champRow.engine_key === "strike-wfl-v4-apex") &&
+        pRow.predicted_powerball !== null &&
+        pRow.predicted_powerball !== undefined
+          ? Array.from({ length: targetPbLen }, () => Number(pRow.predicted_powerball))
+          : strikeLpStratifiedPbs
+          ? strikeLpStratifiedPbs
+          : (g === "lotto-plus" || g === "win-for-life") && stratifiedBonusBalls && stratifiedBonusBalls.length > 0
           ? stratifiedBonusBalls.slice(0, targetPbLen)
           : g === "lotto-plus" && bonusRotation && bonusRotation.length > 0
           ? Array.from(
@@ -3845,6 +4417,16 @@ export async function computeMultiDrawHorizonVerification(
               : g === "cashpot" || g === "lotto-plus"
               ? lineCnt * 5
               : lineCnt;
+          const stepLinePbs =
+            g === "win-for-life" &&
+            (raw.engine_key === "strike-wfl-v3-omega" || raw.engine_key === "strike-wfl-v4-apex") &&
+            raw.predicted_powerball !== null &&
+            raw.predicted_powerball !== undefined
+              ? Array.from({ length: lineCnt }, () => Number(raw.predicted_powerball))
+              : g === "lotto-plus" &&
+                (raw.engine_key === "strike-lp-3lens-wide" || raw.engine_key === "strike-lp-master-rrf")
+              ? Array.from({ length: lineCnt }, (_, idx) => (idx % 10) + 1)
+              : undefined;
           const evalRes = evaluatePredictionAgainstDraw(
             g,
             predNums,
@@ -3852,7 +4434,8 @@ export async function computeMultiDrawHorizonVerification(
             actual.numbers,
             betTT,
             raw.predicted_powerball !== null && raw.predicted_powerball !== undefined ? Number(raw.predicted_powerball) : undefined,
-            actual.powerball
+            actual.powerball,
+            stepLinePbs
           );
           const bestSlipMatch = Math.max(evalRes.matchCount, evalRes.bestWheelMatch);
           const actualSet = new Set(actual.numbers);

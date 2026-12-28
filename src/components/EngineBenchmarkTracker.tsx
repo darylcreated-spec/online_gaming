@@ -117,7 +117,7 @@ export default function EngineBenchmarkTracker() {
       case "lotto-plus":
         return `Checks all ${slipCount} non-overlapping plays together ($5.00 TTD per play, totaling $${slipCount * 5}.00 TTD per draw). Prizes start at Match 1 plus Powerball ($5 TTD) or Match 3 ($25 TTD). Covering every Powerball from 1 to 10 guarantees a Powerball match (62.93% chance of any prize across all 35 numbers with at most 1 shared number).`;
       case "play-whe":
-        return `Checks 5 different marks ($5 TTD per draw total). Matching any 1 of the 5 marks pays $26 TTD. Past results do not guarantee future draws.`;
+        return `Checks ${slipCount} different marks ($${slipCount} TTD per draw total). Matching any 1 of the ${slipCount} marks pays $26 TTD. Past results do not guarantee future draws.`;
       case "pick4":
         return `Checks ${slipCount} Box and Exact Order sets. Exact Order pays $5,000, Box pays $200 to $1,200, Front or Back 3 pays $500, Pair pays $50. Past results do not guarantee future draws.`;
       default:
@@ -264,7 +264,7 @@ export default function EngineBenchmarkTracker() {
         : 5;
 
     let slips: number[][];
-    if (gameKey === "cashpot" && cashPotBudgetTier !== 10) {
+    if (gameKey === "cashpot" && pick.engine_key === "apex-master" && cashPotBudgetTier !== 10) {
       slips = generateOptimalSteinerPortfolio(
         "cashpot",
         [],
@@ -336,7 +336,7 @@ export default function EngineBenchmarkTracker() {
         : arr.map(n => String(n).padStart(2, "0")).join(" - ");
 
     const slips =
-      pick.game_key === "cashpot" && cashPotBudgetTier !== 10
+      pick.game_key === "cashpot" && pick.engine_key === "apex-master" && cashPotBudgetTier !== 10
         ? generateOptimalSteinerPortfolio("cashpot", [], cashPotBudgetTier, pick.target_draw_number || 1).slips
         : pick.wheel_slips && pick.wheel_slips.length > 0
         ? pick.wheel_slips
@@ -386,23 +386,19 @@ export default function EngineBenchmarkTracker() {
     }
   };
 
-  // Determine the #1 Champion Engine per game
+  // Determine the #1 Champion Engine per game (synchronized with backend merit selection)
   const championEngineKeyByGame = React.useMemo(() => {
     const map: Record<string, string> = {};
+    for (const pick of data?.championPicks || []) {
+      map[pick.game_key] = pick.engine_key;
+    }
     for (const row of data?.leaderboard || []) {
       if (!map[row.game_key]) {
         map[row.game_key] = row.engine_key;
-      } else if (row.engine_key === "apex-master") {
-        const currentBest = (data?.leaderboard || []).find(
-          r => r.game_key === row.game_key && r.engine_key === map[row.game_key]
-        );
-        if (currentBest && row.prize_win_rate_pct >= currentBest.prize_win_rate_pct) {
-          map[row.game_key] = "apex-master";
-        }
       }
     }
     return map;
-  }, [data?.leaderboard]);
+  }, [data?.championPicks, data?.leaderboard]);
 
   const displayedLeaderboard = React.useMemo(() => {
     const allRows = data?.leaderboard || [];
@@ -782,10 +778,10 @@ export default function EngineBenchmarkTracker() {
                     <div>
                       <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-semibold block mb-1.5">
                         {pick.game_key === "play-whe"
-                          ? "5 Playable Tactical Marks (100% Graded Card Parity)"
+                          ? `${pick.predicted_numbers.length} Playable Tactical Marks (100% Graded Card Parity)`
                           : pick.game_key === "pick4"
-                          ? "Primary Twin-Anchor Combination (Pos 1 – Pos 2 – Pos 3 – Pos 4)"
-                          : "Line #1: Kinematic Lag 1–2 Neighbor Core"}
+                          ? "Primary Anchor Combination (Pos 1 – Pos 2 – Pos 3 – Pos 4)"
+                          : `Slip #1: ${pick.engine_name}`}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {pick.predicted_numbers.map((num, i) => (
@@ -798,7 +794,9 @@ export default function EngineBenchmarkTracker() {
                               )}
                               {pick.game_key === "play-whe" && (
                                 <span className="text-xs font-sans text-slate-400 mb-0.5">
-                                  {["Step", "Recent", "Mirror", "Slot", "Due"][i] || `Mark ${i + 1}`}
+                                  {pick.engine_key.startsWith("strike-")
+                                    ? `#${i + 1}`
+                                    : ["Step", "Recent", "Mirror", "Slot", "Due"][i] || `Mark ${i + 1}`}
                                 </span>
                               )}
                               <span className="w-9 h-9 rounded-lg bg-emerald-500/20 border-2 border-emerald-400/70 text-white font-mono font-bold text-sm flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.25)]">
@@ -886,14 +884,14 @@ export default function EngineBenchmarkTracker() {
                         </div>
                       )}
 
-                      {/* For Pick 4: Always show the 4 Dual-Regime Playable Combinations (2x 12-Way Twin + 2x 24-Way) */}
+                      {/* For Pick 4: Show up to 5 Playable Box/Twin Combinations */}
                       {pick.game_key === "pick4" && pick.condensed_wheel && pick.condensed_wheel.length > 0 && (
                         <div className="mt-2.5 p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
                           <span className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold block">
-                            4 Playable Card Sets (2x 12-Way Twin + 2x 24-Way Box):
+                            {pick.condensed_wheel.slice(0, 5).length} Playable Card Sets ({pick.engine_key === "strike-p4-omni-box" ? "OMNI-BOX 4/4 Sniper" : "Twin + 24-Way Box"}):
                           </span>
                           <div className="grid grid-cols-1 gap-1.5 pt-0.5">
-                            {pick.condensed_wheel.slice(0, 4).map((slip, sIdx) => {
+                            {pick.condensed_wheel.slice(0, 5).map((slip, sIdx) => {
                               const uniqueCount = new Set(slip).size;
                               const modeLabel = uniqueCount <= 3 ? "12-WAY TWIN" : "24-WAY DISTINCT";
                               return (
@@ -928,7 +926,9 @@ export default function EngineBenchmarkTracker() {
                         return (
                         <div className="mt-2.5 p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
                           <span className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold block">
-                            {pick.wheel_slips && pick.wheel_slips.length > 5 && pick.engine_key === "apex-master"
+                            {pick.wheel_slips && pick.wheel_slips.length > 5 && pick.engine_key.startsWith("strike-")
+                              ? `Top 5 of ${totalSlipsCount} ${pick.engine_name} Slips ($${totalSlipsCount * unitCost} TT Total):`
+                              : pick.wheel_slips && pick.wheel_slips.length > 5 && pick.engine_key === "apex-master"
                               ? `Top 5 of ${totalSlipsCount} Optimal Steiner Slips ($${totalSlipsCount * unitCost} TT Total):`
                               : pick.wheel_slips && pick.wheel_slips.length > 5 && pick.engine_key === "lucky-7"
                               ? `Top 5 of ${totalSlipsCount} Lucky 7 Defragmenter Slips ($${totalSlipsCount * unitCost} TT Total):`
@@ -964,11 +964,12 @@ export default function EngineBenchmarkTracker() {
                         );
                       })()}
 
-                      {/* Full Steiner-Johnson Covering Array Wheel (Expandable View + Cash Pot 5/10/15/20 Budget Scaler) */}
-                      {pick.wheel_slips && pick.wheel_slips.length > (pick.game_key === "pick4" ? 4 : 5) && (() => {
-                        const isCashPot = pick.game_key === "cashpot";
+                      {/* Full Covering Portfolio / Steiner-Johnson Wheel (Expandable View + Cash Pot 5/10/15/20 Budget Scaler for Steiner) */}
+                      {pick.wheel_slips && pick.wheel_slips.length > (pick.game_key === "pick4" ? 5 : 5) && (() => {
+                        const isCashPotSteiner = pick.game_key === "cashpot" && pick.engine_key === "apex-master";
+                        const isStrikeEngine = pick.engine_key.startsWith("strike-");
                         const scaledSteiner =
-                          isCashPot && cashPotBudgetTier !== 10
+                          isCashPotSteiner && cashPotBudgetTier !== 10
                             ? generateOptimalSteinerPortfolio("cashpot", [], cashPotBudgetTier, pick.target_draw_number || 1)
                             : null;
                         const activeWheelSlips = scaledSteiner ? scaledSteiner.slips : pick.wheel_slips;
@@ -986,7 +987,11 @@ export default function EngineBenchmarkTracker() {
                             <span className="flex items-center gap-1.5">
                               <Layers className="w-3.5 h-3.5 text-cyan-400" />
                               {isExpanded
-                                ? "Collapse Optimal Steiner Wheel"
+                                ? isStrikeEngine
+                                  ? `Collapse ${activeWheelSlips.length}-Slip Portfolio`
+                                  : "Collapse Optimal Steiner Wheel"
+                                : isStrikeEngine
+                                ? `View Full ${activeWheelSlips.length}-Slip Strike Portfolio ($${activeWheelSlips.length * unitCost} TT)`
                                 : `View Full ${activeWheelSlips.length}-Slip Steiner Wheel ($${activeWheelSlips.length * unitCost} TT)`}
                             </span>
                             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -994,7 +999,7 @@ export default function EngineBenchmarkTracker() {
 
                           {isExpanded && (
                             <div className="mt-2 p-2.5 rounded-xl bg-slate-950 border border-cyan-500/20 space-y-2 animate-fade-in font-mono text-xs">
-                              {isCashPot && (
+                              {isCashPotSteiner && (
                                 <div className="space-y-1.5 pb-2 border-b border-slate-800">
                                   <div className="text-xs text-slate-300 font-semibold">
                                     Cash Pot Budget Tier (Exact 3-or-More Odds):
@@ -2171,6 +2176,13 @@ export default function EngineBenchmarkTracker() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-slate-300 leading-relaxed">
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-emerald-500/30 space-y-1.5">
+            <h3 className="text-base font-bold text-emerald-400">Flagship Strike Engines (OMNI, OMEGA, APEX, 3-Lens)</h3>
+            <p>
+              All 9 zero-lookahead jackpot Strike models are graded live side-by-side here: Play Whe 1/36 OMNI Bandit &amp; 3-Lens Slot-Regime, Pick 4 4/4 OMNI-BOX Sniper, Cash Pot 5/5 OMEGA Sniper &amp; V6 APEX Markov-kNN, Lotto Plus 5/5 3-Lens Wide &amp; Master 6-Leg RRF (10/10 Stratified Powerball), and Win For Life 6/6 V3 OMEGA Tri-Sniper &amp; V4 APEX Zero-Halo (independent Markov Cash Ball).
+            </p>
+          </div>
+
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1.5">
             <h3 className="text-base font-bold text-emerald-400">Winning Formula Engine</h3>
             <p>
