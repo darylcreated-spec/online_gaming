@@ -705,16 +705,16 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     .filter((d: any) => Number.isInteger(d.winningNumber) && d.winningNumber >= 1 && d.winningNumber <= 36);
 
   if (pwChron.length >= 120) {
-    const pw3Lens = runPlayWheOmniStrikeEngine(pwChron, {
-      mode: "3lens-slot",
+    const pwApex = runPlayWheOmniStrikeEngine(pwChron, {
+      mode: "omni-bandit",
       markCount: 10,
       includeAudit: false
     });
-    const nextPwDraw = pw3Lens.nextTarget.drawNumber;
+    const nextPwDraw = pwApex.nextTarget.drawNumber;
     const pwLeader = analyzeAdaptiveGameLeader(
       "play-whe",
       gradedByGame.get("play-whe") || [],
-      ["Forensic Engine", "1/36 OMNI Bandit (10)", "1/36 3-Lens Slot-Regime (10)", "RNG Lab (Calibrated 7)"],
+      ["Forensic Engine", "1/36 OMNI Bandit (10)", "1/36 V3 Soft-Gap Physics (10)", "RNG Lab (Calibrated 7)"],
       72.2,
       "Forensic Engine"
     );
@@ -724,13 +724,13 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
     if (lockedSlips && lockedSlips.slips.length > 0) {
       marksList = Array.from(new Set(lockedSlips.slips.map((s) => s[0])));
     } else if (pwLeader.championEngineName.includes("OMNI Bandit")) {
+      marksList = pwApex.selectedMarks.map((m) => m.markNumber);
+    } else if (pwLeader.championEngineName.includes("Soft-Gap")) {
       marksList = runPlayWheOmniStrikeEngine(pwChron, {
-        mode: "omni-bandit",
+        mode: "soft-gap-v3",
         markCount: 10,
         includeAudit: false
       }).selectedMarks.map((m) => m.markNumber);
-    } else if (pwLeader.championEngineName.includes("3-Lens")) {
-      marksList = pw3Lens.selectedMarks.map((m) => m.markNumber);
     } else {
       const pwFor = executePlayWheForensicEngine(
         pwChron.slice(-1500).map((d: any) => ({
@@ -744,15 +744,15 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       marksList = (pwFor.nextCandidateSets || []).slice(0, 5).map((c) => c.markNumber);
     }
 
-    const convPct = pw3Lens.conviction.percentile;
-    const convTier = pw3Lens.conviction.tier;
+    const convPct = pwApex.conviction.percentile;
+    const convTier = pwApex.conviction.tier;
     const recentBoost = pwLeader.championRecent5N > 0 ? Math.round((pwLeader.championRecent5Wins / pwLeader.championRecent5N) * 18) : 0;
     const signalScore = holiday.isHoliday ? 0 : Math.max(22, Math.min(96, Math.round(convPct * 0.82 + recentBoost)));
     const isStrongSlot =
       signalScore >= 68 ||
       convTier === "HIGH" ||
       (convTier === "ELEVATED" &&
-        (pw3Lens.nextTarget.timeSlot === "Afternoon" || pw3Lens.nextTarget.timeSlot === "Midday"));
+        (pwApex.nextTarget.timeSlot === "Afternoon" || pwApex.nextTarget.timeSlot === "Midday"));
 
     const isFiveMarkLeader = marksList.length <= 5;
     cards.push({
@@ -772,12 +772,12 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       signalWord: holiday.isHoliday ? "Wait" : isStrongSlot ? "Strong" : signalScore >= 50 ? "Good" : "Light",
       priorityRank: holiday.isHoliday ? 6 : isStrongSlot ? 2 : 3,
       drawNumberLabel: `Draw #${nextPwDraw}`,
-      drawTimeLabel: `${pw3Lens.nextTarget.timeSlot} · ${pw3Lens.nextTarget.slotTimeLabel.replace(" AST", "")}`,
+      drawTimeLabel: `${pwApex.nextTarget.timeSlot} · ${pwApex.nextTarget.slotTimeLabel.replace(" AST", "")}`,
       budgetHeadline: isStrongSlot
-        ? `$5–$10 · Peak ${pw3Lens.nextTarget.timeSlot} Alignment`
+        ? `$5–$10 · Peak ${pwApex.nextTarget.timeSlot} Alignment`
         : `$${Math.min(5, marksList.length)} Lean · Top 5 Live Leader Marks`,
       plainTip: isStrongSlot
-        ? `Strong signal for the ${pw3Lens.nextTarget.timeSlot} draw — our live #1 performer has hit ${pwLeader.championRecent5Wins}/${pwLeader.championRecent5N} recently.`
+        ? `Strong signal for the ${pwApex.nextTarget.timeSlot} draw — our live #1 performer has hit ${pwLeader.championRecent5Wins}/${pwLeader.championRecent5N} recently.`
         : `Moderate draw signal. Keep it lean ($5 on today's live #1 top 5 marks) and scale up on peak windows.`,
       lastDrawRecap: pwLeader.lastDrawRecap,
       lastDrawHit: pwLeader.lastDrawHit,
@@ -791,7 +791,7 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       })),
       technicalEngine: `${pwLeader.championEngineName} (Auto-Selected Live #1)`,
       technicalNote: `Live: ${pwLeader.championWins}/${pwLeader.championDraws} (${pwLeader.championPaybackPct}% payback vs 72.2% fair, ${pwLeader.championRecent5Wins}/${pwLeader.championRecent5N} last 5). Conv ${convTier} (${convPct}th).`,
-      copyText: `Play Whe #${nextPwDraw} (${pw3Lens.nextTarget.timeSlot} · ${pwLeader.championEngineName}):\n${marksList
+      copyText: `Play Whe #${nextPwDraw} (${pwApex.nextTarget.timeSlot} · ${pwLeader.championEngineName}):\n${marksList
         .slice(0, 5)
         .map((m) => `${pad2(m)} ${CHINAPOO_CHART[m]?.mark || ""}`.trim())
         .join(", ")}`

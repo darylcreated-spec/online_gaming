@@ -2179,7 +2179,7 @@ export default function EngineBenchmarkTracker() {
           <div className="p-4 rounded-xl bg-slate-900/60 border border-emerald-500/30 space-y-1.5">
             <h3 className="text-base font-bold text-emerald-400">Flagship Strike Engines (OMNI, OMEGA, APEX, 3-Lens)</h3>
             <p>
-              All 9 zero-lookahead jackpot Strike models are graded live side-by-side here: Play Whe 1/36 OMNI Bandit &amp; 3-Lens Slot-Regime, Pick 4 4/4 OMNI-BOX Sniper, Cash Pot 5/5 OMEGA Sniper &amp; V6 APEX Markov-kNN, Lotto Plus 5/5 3-Lens Wide &amp; Master 6-Leg RRF (10/10 Stratified Powerball), and Win For Life 6/6 V3 OMEGA Tri-Sniper &amp; V4 APEX Zero-Halo (independent Markov Cash Ball).
+              All 9 zero-lookahead jackpot Strike models are graded live side-by-side here: Play Whe 1/36 V3 APEX Bandit-5 &amp; V3 Soft-Gap Physics, Pick 4 4/4 OMNI-BOX v3 (CD-150 + Stage-B Chamber Order), Cash Pot 5/5 OMEGA Sniper &amp; V6 APEX Markov-kNN, Lotto Plus 5/5 3-Lens Wide &amp; Master 6-Leg RRF (10/10 Stratified Powerball), and Win For Life 6/6 V3 OMEGA Tri-Sniper &amp; V4 APEX Zero-Halo (independent Markov Cash Ball).
             </p>
           </div>
 

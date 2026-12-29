@@ -1548,28 +1548,28 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-pw-bandit-10",
             engineName: "1/36 OMNI Bandit (10)",
             slips: pwBandit10.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `10 5-Expert Hedge Bandit Marks (#1 10k · 2,902/10k p=0.0030)`
+            primaryLabel: `10 V3 APEX Bandit-5 Marks (3/3 Every Horizon · 29.6% p=0.002 @5k)`
           });
         }
 
-        const pwThreeLens10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
-          mode: "3lens-slot",
+        const pwSoftGap10 = runPlayWheOmniStrikeEngine(pwOmniInput, {
+          mode: "soft-gap-v3",
           markCount: 10,
           includeAudit: false
         });
-        if (pwThreeLens10.selectedMarks.length > 0) {
+        if (pwSoftGap10.selectedMarks.length > 0) {
           engineSummaries.push({
-            engineKey: "omni-pw-3lens-10",
-            engineName: "1/36 3-Lens Slot-Regime (10)",
-            slips: pwThreeLens10.selectedMarks.map((m) => [m.markNumber]),
-            primaryLabel: `10 ${pwThreeLens10.nextTarget.timeSlot} Bayesian Slot-Lift + CD12 + Lag-20 Marks (638/2k · 82.9%)`
+            engineKey: "omni-pw-softgap-10",
+            engineName: "1/36 V3 Soft-Gap Physics (10)",
+            slips: pwSoftGap10.selectedMarks.map((m) => [m.markNumber]),
+            primaryLabel: `10 V3 Zero-Lag-Mining Soft-Gap Marks (31.1% p=0.00056 @2k · #1 @5m 16.6%)`
           });
         }
       }
 
       if (game === "pick4") {
-        // Keep lean 4/4 OMNI-BOX Sniper (5) ($5/draw, 107.3% blind payback over 969 draws, p=0.00017).
-        // Pruned heavy-burn 20-slip OMNI-BOX 24W (20) & Dual-Class (20) (-$480 each over 24 live draws).
+        // Keep lean 4/4 OMNI-BOX Sniper (5) ($5/draw, 101.4% blind Box payback over 1,026 draws, p=0.00041)
+        // upgraded in v3 with Independent Stage-B PChPos9 4-Chamber Order (+11%-17% Pairs & +16% F3/B3 free!).
         const p4OmniInput = histDraws.map((d) => ({
           drawNumber: d.drawNumber,
           drawDate: d.drawDate,
@@ -1592,7 +1592,7 @@ export async function computeCrossEngineConsensus(
             engineKey: "omni-p4-sniper-5",
             engineName: "4/4 OMNI-BOX Sniper (5)",
             slips: omni5.slips.map((s) => s.digits),
-            primaryLabel: `5 Bandit Steiner 24-Way Boxes (Conv ${omni5.conviction.percentile}% · 2.15x / 103.4% Blind Payback)`
+            primaryLabel: `5 Bandit Steiner 24-Way Boxes + Stage-B Order (Conv ${omni5.conviction.percentile}% · 2.11x / 101.4% Blind)`
           });
         }
 

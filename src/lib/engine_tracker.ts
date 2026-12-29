@@ -1413,7 +1413,7 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
                 game_key: "play-whe",
                 engine_key: "strike-pw-omni-bandit",
                 engine_name: "1/36 OMNI Bandit (10)",
-                strategy_name: "5-Expert Hedge Bandit 10-Mark Strike Portfolio",
+                strategy_name: "V3 APEX Bandit-5 Zero-Stale-Slot 10-Mark Strike Portfolio",
                 target_draw_number: targetDraw,
                 target_time_slot: targetSlot,
                 predicted_numbers: pwBanditMarks,
@@ -1423,23 +1423,23 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
               recordedCount++;
             }
 
-            const pw3Lens = runPlayWheOmniStrikeEngine(pwOmniHist, {
-              mode: "3lens-slot",
+            const pwSoftGap = runPlayWheOmniStrikeEngine(pwOmniHist, {
+              mode: "soft-gap-v3",
               markCount: 10,
               includeAudit: false
             });
-            const pw3LensMarks = pw3Lens.selectedMarks.map(m => m.markNumber);
-            if (pw3LensMarks.length > 0) {
+            const pwSoftGapMarks = pwSoftGap.selectedMarks.map(m => m.markNumber);
+            if (pwSoftGapMarks.length > 0) {
               await insertOrUpdateEngineLog({
                 game_key: "play-whe",
-                engine_key: "strike-pw-3lens-slot",
-                engine_name: "1/36 3-Lens Slot-Regime (10)",
-                strategy_name: "Bayesian Slot-Lift + CD12 + Lag-20 10-Mark Strike",
+                engine_key: "strike-pw-soft-gap-v3",
+                engine_name: "1/36 V3 Soft-Gap Physics (10)",
+                strategy_name: "Zero-Lag-Mining Exact-Gap Smooth 2-12 + 71+ Drought 10-Mark Strike",
                 target_draw_number: targetDraw,
                 target_time_slot: targetSlot,
-                predicted_numbers: pw3LensMarks,
-                wheel_slips: [pw3LensMarks],
-                simulated_bet_tt: pw3LensMarks.length * 1.0
+                predicted_numbers: pwSoftGapMarks,
+                wheel_slips: [pwSoftGapMarks],
+                simulated_bet_tt: pwSoftGapMarks.length * 1.0
               });
               recordedCount++;
             }
@@ -1587,7 +1587,7 @@ export async function snapshotAllEnginePredictions(specificGame?: string): Promi
                   game_key: "pick4",
                   engine_key: "strike-p4-omni-box",
                   engine_name: "4/4 OMNI-BOX Sniper (5)",
-                  strategy_name: "5 Bandit Steiner 24-Way Unordered Box Sniper ($5)",
+                  strategy_name: "v3 5 Bandit Steiner 24-Way Boxes + Stage-B PChPos9 Order ($5)",
                   target_draw_number: targetDraw,
                   target_time_slot: forensic.nextTargetTimeSlot || formula?.targetPeriod,
                   predicted_numbers: p4OmniSets[0],
@@ -2856,7 +2856,7 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
                   game_key: "play-whe",
                   engine_key: "strike-pw-omni-bandit",
                   engine_name: "1/36 OMNI Bandit (10)",
-                  strategy_name: "5-Expert Hedge Bandit 10-Mark Strike Portfolio",
+                  strategy_name: "V3 APEX Bandit-5 Zero-Stale-Slot 10-Mark Strike Portfolio",
                   target_draw_number: auditEntry.drawNumber,
                   target_draw_date: auditEntry.drawDate,
                   target_time_slot: auditEntry.timeSlot,
@@ -2867,25 +2867,25 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
                 });
               }
 
-              const pw3Lens = runPlayWheOmniStrikeEngine(pwStrikeSlice, {
-                mode: "3lens-slot",
+              const pwSoftGap = runPlayWheOmniStrikeEngine(pwStrikeSlice, {
+                mode: "soft-gap-v3",
                 markCount: 10,
                 includeAudit: false
               });
-              const pw3LensMarks = pw3Lens.selectedMarks.map(m => m.markNumber);
-              if (pw3LensMarks.length > 0) {
+              const pwSoftGapMarks = pwSoftGap.selectedMarks.map(m => m.markNumber);
+              if (pwSoftGapMarks.length > 0) {
                 await upsertVerifiedWalkForwardLog({
                   game_key: "play-whe",
-                  engine_key: "strike-pw-3lens-slot",
-                  engine_name: "1/36 3-Lens Slot-Regime (10)",
-                  strategy_name: "Bayesian Slot-Lift + CD12 + Lag-20 10-Mark Strike",
+                  engine_key: "strike-pw-soft-gap-v3",
+                  engine_name: "1/36 V3 Soft-Gap Physics (10)",
+                  strategy_name: "Zero-Lag-Mining Exact-Gap Smooth 2-12 + 71+ Drought 10-Mark Strike",
                   target_draw_number: auditEntry.drawNumber,
                   target_draw_date: auditEntry.drawDate,
                   target_time_slot: auditEntry.timeSlot,
-                  predicted_numbers: pw3LensMarks,
-                  wheel_slips: [pw3LensMarks],
+                  predicted_numbers: pwSoftGapMarks,
+                  wheel_slips: [pwSoftGapMarks],
                   actual_numbers: [auditEntry.drawnMark],
-                  simulated_bet_tt: pw3LensMarks.length * 1.0
+                  simulated_bet_tt: pwSoftGapMarks.length * 1.0
                 });
               }
             }
@@ -3049,7 +3049,7 @@ export async function calibrateAndReverifyAllEngines(specificGame?: string): Pro
                   game_key: "pick4",
                   engine_key: "strike-p4-omni-box",
                   engine_name: "4/4 OMNI-BOX Sniper (5)",
-                  strategy_name: "5 Bandit Steiner 24-Way Unordered Box Sniper ($5)",
+                  strategy_name: "v3 5 Bandit Steiner 24-Way Boxes + Stage-B PChPos9 Order ($5)",
                   target_draw_number: actual.draw_number,
                   target_draw_date: actual.draw_date,
                   target_time_slot: actual.draw_time_slot,

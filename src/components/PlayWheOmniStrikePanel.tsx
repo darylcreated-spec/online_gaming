@@ -40,27 +40,27 @@ const MODE_META: Record<
   }
 > = {
   "omni-bandit": {
-    title: "5-Expert Hedge Bandit",
-    badge: "Default · #1 10k (p=0.003)",
-    subtitle: "Online Causal Multiplicative Weights across 5 Orthogonal Play Whe Regimes (2,902/10k)",
+    title: "V3 APEX Bandit-5",
+    badge: "Default · 3/3 Every Horizon",
+    subtitle: "Zero-Stale-Slot 5-Expert Hedge (29.6% p=0.002 @5k · 28.7% p=0.022 @10k · 3/3 Thirds)",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.28)]",
     titleClass: "text-purple-300",
     badgeClass: "bg-purple-500/25 text-purple-200"
   },
-  "3lens-slot": {
-    title: "3-Lens Slot-Regime",
-    badge: "#1 2k · 638/2k (82.9%)",
-    subtitle: "Same-Slot Empirical Bayes (Midday 30.4% · Aft r=+0.48) + CD12 + Lag-20 + Anti-Mirror",
+  "soft-gap-v3": {
+    title: "V3 Soft-Gap Physics",
+    badge: "#1 @5m · Zero Lag-Mining",
+    subtitle: "Exact drawNumber Gaps: Lag-1 Preserved + Smooth 2-12 + 13-28 & 71+ Drought (16.6% @500d · p=0.0008 @5k)",
     activeClass:
       "bg-rose-500/20 border-rose-400 text-white shadow-[0_0_16px_rgba(244,63,94,0.28)]",
     titleClass: "text-rose-300",
     badgeClass: "bg-rose-500/25 text-rose-200"
   },
   "ewma-halo": {
-    title: "EWMA 15/45/120 Halo",
-    badge: "2,862/10k · +++3/3",
-    subtitle: "Continuous Exponential Half-Lives (15/45/120) + CD12 + Anti-Slot + +/-1 Halo",
+    title: "EWMA 15/45/120/500",
+    badge: "Soft-CD + +/-1 Halo",
+    subtitle: "Continuous Exponential Half-Lives + Smooth Gap 2-12 + Deep Drought 71+ + Anti-Slot/D37",
     activeClass:
       "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.24)]",
     titleClass: "text-cyan-300",
@@ -68,7 +68,7 @@ const MODE_META: Record<
   },
   "soft-cd12": {
     title: "Smooth Decay CD12",
-    badge: "CD12 Variant · 627/2k",
+    badge: "30.9% @2k (p=0.001)",
     subtitle: "Continuous Decay Cooldown (gap 2..12) + Lag-1 Preserved + Anti-Slot/D37 + +/-1 Halo",
     activeClass:
       "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.28)]",
@@ -77,14 +77,31 @@ const MODE_META: Record<
   },
   "omni-cd12": {
     title: "Cooled-Hot CD12",
-    badge: "CD12 Variant · 331/2k @5",
+    badge: "Classic Anchor",
     subtitle: "Hard Cooldown CD=12 + Multi-Scale Hot (30/80/300) + Anti-SameSlot + Anti-Diff37",
     activeClass:
       "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.25)]",
     titleClass: "text-emerald-300",
     badgeClass: "bg-emerald-500/25 text-emerald-200"
+  },
+  "3lens-slot": {
+    title: "Modern Decaying Slot",
+    badge: "Legacy Alias",
+    subtitle: "Half-Life 400 Modern Slot Lift + Smooth Gap 2-12",
+    activeClass:
+      "bg-slate-500/20 border-slate-400 text-white",
+    titleClass: "text-slate-300",
+    badgeClass: "bg-slate-500/25 text-slate-200"
   }
 };
+
+const VISIBLE_PLAYWHE_MODES: PlayWheOmniMode[] = [
+  "omni-bandit",
+  "soft-gap-v3",
+  "ewma-halo",
+  "soft-cd12",
+  "omni-cd12"
+];
 
 const MARK_TIERS: PlayWheOmniMarkTier[] = [1, 3, 5, 7, 10];
 
@@ -100,6 +117,10 @@ function flagBadgeStyle(flag: string): string {
       return "bg-purple-500/20 border-purple-400/40 text-purple-200";
     case "SLOT_FAVORED":
       return "bg-rose-500/20 border-rose-400/45 text-rose-200";
+    case "LAG15_ECHO":
+      return "bg-sky-500/20 border-sky-400/40 text-sky-200";
+    case "DEEP_DROUGHT_71":
+      return "bg-amber-500/20 border-amber-400/45 text-amber-200";
     case "LAG20_ECHO":
       return "bg-sky-500/20 border-sky-400/40 text-sky-200";
     case "ANTI_SLOT":
@@ -124,6 +145,10 @@ function flagLabel(flag: string): string {
       return "Lag-1";
     case "SLOT_FAVORED":
       return "Slot Fav";
+    case "LAG15_ECHO":
+      return "Lag-15";
+    case "DEEP_DROUGHT_71":
+      return "71+ Drought";
     case "LAG20_ECHO":
       return "Lag-20";
     case "ANTI_L28_MIRROR":
@@ -263,7 +288,7 @@ export default function PlayWheOmniStrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wider">
                 <Crosshair className="w-3.5 h-3.5" />
-                Play Whe 1/36 OMNI-STRIKE v2
+                Play Whe 1/36 OMNI-STRIKE v3
               </span>
               <span className="px-2 py-0.5 rounded-md bg-slate-800/90 border border-slate-700 text-slate-300 text-[11px] font-mono">
                 {data.totalDrawsLoaded.toLocaleString()} Causal Draws · {data.executionMs}ms
@@ -313,9 +338,9 @@ export default function PlayWheOmniStrikePanel() {
           </div>
         </div>
 
-        {/* Mode Selector (5 Orthogonal Calibrated Modes) */}
+        {/* Mode Selector (5 Orthogonal Calibrated V3 Modes) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mt-5">
-          {(Object.keys(MODE_META) as PlayWheOmniMode[]).map((mKey) => {
+          {VISIBLE_PLAYWHE_MODES.map((mKey) => {
             const meta = MODE_META[mKey];
             const active = mode === mKey;
             return (

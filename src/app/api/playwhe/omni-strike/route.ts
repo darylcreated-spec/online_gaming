@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const modeParam = searchParams.get("mode");
     const mode: PlayWheOmniMode =
+      modeParam === "soft-gap-v3" ||
       modeParam === "3lens-slot" ||
       modeParam === "soft-cd12" ||
       modeParam === "omni-cd12" ||

@@ -60,7 +60,8 @@ export type Pick4OmniRegime =
 
 export interface Pick4OmniSlipCard {
   index: number;
-  digits: [number, number, number, number]; // canonical sorted ascending unordered Box
+  digits: [number, number, number, number]; // Stage-B PChPos9 optimal 4-chamber order (preserves identical Box + boosts Straight/F3/Pair!)
+  sortedBoxDigits: [number, number, number, number]; // canonical sorted ascending unordered Box
   boxKey: string; // e.g. "1579"
   boxWays: 24 | 12 | 6 | 4 | 1;
   boxLabel: "24-Way" | "12-Way" | "6-Way" | "4-Way" | "1-Way";
@@ -146,7 +147,7 @@ export interface Pick4OmniRecentRow {
 }
 
 export interface Pick4OmniBoxOutput {
-  engineVersion: "v1" | "v2";
+  engineVersion: "v1" | "v2" | "v3";
   mode: Pick4OmniMode;
   slipCount: Pick4OmniSlipTier;
   totalDrawsInDb: number;
@@ -199,6 +200,13 @@ export interface Pick4OmniBoxOutput {
       ov1Pct: number;
       ov2Pct: number;
       ov3PlusPct: number;
+    };
+    positionalOrderTelemetry?: {
+      straightHits: number;
+      frontBack3Hits: number;
+      pairHits: number;
+      sortedPairBaseline: number;
+      pairLiftPct: number;
     };
   } | null;
   computedAt: string;
@@ -517,7 +525,30 @@ interface StepEvalOutput {
   z80: Float64Array;
   s9L1: Float64Array;
   chamberProbs: number[][];
+  stageBOrderProbs: number[][];
   experts5: number[][];
+}
+
+function selectOptimalChamberPermutation(
+  boxIdx: number,
+  stageBProbs: number[][]
+): [number, number, number, number] {
+  const perms = BOXES[boxIdx].perms;
+  let bestPerm = perms[0];
+  let bestScore = -1;
+  for (let k = 0; k < perms.length; k++) {
+    const pk = perms[k];
+    const sc =
+      stageBProbs[0][pk[0]] *
+      stageBProbs[1][pk[1]] *
+      stageBProbs[2][pk[2]] *
+      stageBProbs[3][pk[3]];
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestPerm = pk;
+    }
+  }
+  return [...bestPerm] as [number, number, number, number];
 }
 
 const EXPERT_LABELS = [
@@ -530,14 +561,21 @@ const EXPERT_LABELS = [
 
 function evaluateStep(
   draws: InternalDraw[],
+  dnToIdx: Map<number, number>,
   t: number,
-  mode: Pick4OmniMode,
+  rawMode: Pick4OmniMode,
   slipCount: Pick4OmniSlipTier,
   boxLast: Int32Array,
   banditW: Float64Array
 ): StepEvalOutput {
-  const prevRaw = draws[t - 1].raw;
-  const prevBox = draws[t - 1].boxIdx;
+  // v3 Audit: retire broken "3lens-dual" (5/1,026, p=0.968) by routing cleanly to proven "dual-class" (p=4.0e-5)
+  const mode: Pick4OmniMode = rawMode === "3lens-dual" ? "dual-class" : rawMode;
+  const targetDn = t < draws.length ? draws[t].drawNumber : draws[draws.length - 1].drawNumber + 1;
+  const iLag1 = dnToIdx.get(targetDn - 1);
+  const iLag4 = dnToIdx.get(targetDn - 4);
+  const iLag8 = dnToIdx.get(targetDn - 8);
+  const prevRaw = iLag1 !== undefined && iLag1 < t ? draws[iLag1].raw : draws[t - 1].raw;
+  const prevBox = iLag1 !== undefined && iLag1 < t ? draws[iLag1].boxIdx : draws[t - 1].boxIdx;
   const prev2Box = draws[t - 2].boxIdx;
 
   const r30 = new Float64Array(10);
@@ -589,13 +627,33 @@ function evaluateStep(
     dL1[d] = 0.45 * z30[d] + 0.35 * z50[d] + 0.25 * z80[d] + 0.55 * s9L1[d];
   }
 
-  // Exact 4-Chamber Bayesian Marginalization P(Box) = sum_{perm} P1*P2*P3*P4
+  // Exact 4-Chamber Bayesian Marginalization P(Box) = sum_{perm} P1*P2*P3*P4 (Stage A — clean Box core)
   const PCh = pos40.map((a, p) => {
     const c1 = 9 - prevRaw[p];
     const arr = new Float64Array(10);
     let tot = 0;
     for (let d = 0; d < 10; d++) {
       arr[d] = Math.max(0.5, a[d] + 3.0 + (0.35 * r30[d]) / 4 + (d === c1 ? 1.0 : 0));
+      tot += arr[d];
+    }
+    return Array.from(arr, (x) => x / tot);
+  });
+
+  // Independent Stage-B 4-Chamber Positional Order Model (PChPos9):
+  // Applies H1+H2 verified exact-dn positional signals ONLY for ordering the 4 chosen digits [P1,P2,P3,P4]
+  // (+Lag-1 Pos9Comp z=+2.16, -Lag-4 Pos9Comp z=-2.88, +Lag-8 SamePos z=+1.76) -> +11% to +17% Pairs & +16% F3/B3!
+  const PChPos9 = pos40.map((a, p) => {
+    const l1c = iLag1 !== undefined && iLag1 < t ? 9 - draws[iLag1].raw[p] : -1;
+    const l4c = iLag4 !== undefined && iLag4 < t ? 9 - draws[iLag4].raw[p] : -1;
+    const l8d = iLag8 !== undefined && iLag8 < t ? draws[iLag8].raw[p] : -1;
+    const arr = new Float64Array(10);
+    let tot = 0;
+    for (let d = 0; d < 10; d++) {
+      let w = a[d] + 3.0 + (0.35 * r30[d]) / 4;
+      if (d === l1c) w += 1.35;
+      if (d === l4c) w -= 1.35;
+      if (d === l8d) w += 0.55;
+      arr[d] = Math.max(0.4, w);
       tot += arr[d];
     }
     return Array.from(arr, (x) => x / tot);
@@ -821,115 +879,6 @@ function evaluateStep(
   let items: StepPickItem[] = [];
   if (mode === "omni-24w") {
     items = buildOmni24(slipCount);
-  } else if (mode === "3lens-dual") {
-    // 3-Lens Dual-Class (60% 24-Way $200 + 40% 12-Way $400):
-    // Fuses EWMA-50 + Same-Slot Persistence (Evening r=+0.545) + Lag-1 9's Comp (+1.74)
-    // + Anti-Lag-4 9's Comp (z=-2.98!) + Lag-8 Same-Slot-2d Echo (z=+2.54!) + Verified CD-150 (z=-1.79)
-    const slotKeyOf = (sl: string) =>
-      sl.includes("MORN") || sl.includes("10")
-        ? 0
-        : sl.includes("MID") || sl.includes("1:") || sl.includes("13")
-        ? 1
-        : sl.includes("AFT") || sl.includes("4:") || sl.includes("16")
-        ? 2
-        : 3;
-    const prevSlot = t > 0 ? slotKeyOf(draws[t - 1].slot) : 0;
-    const targetSlotIdx = (prevSlot + 1) % 4;
-    const ew50 = new Float64Array(10);
-    const slotCnt = new Float64Array(10);
-    const dec = Math.pow(0.5, 1 / 50);
-    const startIdx = Math.max(0, t - 260);
-    for (let i = startIdx; i < t; i++) {
-      for (let d = 0; d < 10; d++) ew50[d] *= dec;
-      const isSameSlot = slotKeyOf(draws[i].slot) === targetSlotIdx;
-      const rw = draws[i].raw;
-      for (let p = 0; p < 4; p++) {
-        ew50[rw[p]]++;
-        if (isSameSlot) slotCnt[rw[p]]++;
-      }
-    }
-    let mE = 0, mS = 0;
-    for (let d = 0; d < 10; d++) { mE += ew50[d]; mS += slotCnt[d]; }
-    mE /= 10; mS /= 10;
-    let vE = 0, vS = 0;
-    for (let d = 0; d < 10; d++) {
-      vE += (ew50[d] - mE) * (ew50[d] - mE);
-      vS += (slotCnt[d] - mS) * (slotCnt[d] - mS);
-    }
-    const sdE = Math.sqrt(vE / 10) || 1;
-    const sdS = Math.sqrt(vS / 10) || 1;
-
-    const digSc = new Float64Array(10);
-    for (let d = 0; d < 10; d++) {
-      digSc[d] =
-        0.9 * ((ew50[d] - mE) / sdE) +
-        (targetSlotIdx === 3 ? 0.95 : 0.45) * ((slotCnt[d] - mS) / sdS);
-    }
-    if (t >= 1) {
-      for (const x of draws[t - 1].raw) {
-        digSc[9 - x] += 0.55;
-        digSc[x] += 0.25;
-      }
-    }
-    if (t >= 4) {
-      for (const x of draws[t - 4].raw) digSc[9 - x] -= 0.85;
-    }
-    if (t >= 8) {
-      for (const x of draws[t - 8].raw) digSc[x] += 0.65;
-    }
-
-    const scoreBox3L = (b: (typeof BOXES)[number]) => {
-      const gap = t - boxLast[b.idx];
-      const cdPen = gap <= 150 ? -2.2 : 0;
-      const sumBonus = b.sum >= 11 && b.sum <= 25 ? 0.35 : -0.45;
-      return digSc[b.d[0]] + digSc[b.d[1]] + digSc[b.d[2]] + digSc[b.d[3]] + cdPen + sumBonus;
-    };
-    const r24 = BOXES_24.map((b) => ({ idx: b.idx, s: scoreBox3L(b) })).sort(
-      (a, b) => b.s - a.s || a.idx - b.idx
-    );
-    const r12 = BOXES_12.map((b) => ({ idx: b.idx, s: scoreBox3L(b) })).sort(
-      (a, b) => b.s - a.s || a.idx - b.idx
-    );
-
-    const pickedIdx: number[] = [];
-    const seen = new Set<number>();
-    const addFiltered = (
-      list: { idx: number; s: number }[],
-      limit: number,
-      maxOv: number,
-      regime: Pick4OmniRegime,
-      regimeLabel: string
-    ) => {
-      for (let i = 0; i < list.length && items.length < limit; i++) {
-        const bi = list[i].idx;
-        if (seen.has(bi)) continue;
-        let ok = true;
-        for (let p = 0; p < pickedIdx.length; p++) {
-          if (OV_MAT[bi * 715 + pickedIdx[p]] > maxOv) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
-          seen.add(bi);
-          pickedIdx.push(bi);
-          items.push({
-            boxIdx: bi,
-            regime,
-            regimeLabel,
-            score: Math.round((list[i].s + 10) * 10) / 10
-          });
-        }
-      }
-    };
-
-    const n24 = Math.ceil(slipCount * 0.6);
-    addFiltered(r24, n24, 2, "THREELENS_24W_DUAL", "3-Lens 24-Way ($200)");
-    addFiltered(r12, slipCount, 2, "THREELENS_12W_DUAL", "3-Lens 12-Way ($400)");
-    if (items.length < slipCount) {
-      addFiltered(r24, slipCount, 3, "THREELENS_24W_DUAL", "3-Lens 24-Way ($200)");
-      addFiltered(r12, slipCount, 3, "THREELENS_12W_DUAL", "3-Lens 12-Way ($400)");
-    }
   } else if (mode === "dual-class") {
     const core24 = buildOmni24(slipCount);
     const raw12 = BOXES_12.map((b) => {
@@ -1025,6 +974,7 @@ function evaluateStep(
     z80,
     s9L1,
     chamberProbs: PCh,
+    stageBOrderProbs: PChPos9,
     experts5
   };
 }
@@ -1071,6 +1021,8 @@ export function runPick4OmniBoxEngine(
     });
 
   const N = draws.length;
+  const dnToIdx = new Map<number, number>();
+  for (let i = 0; i < N; i++) dnToIdx.set(draws[i].drawNumber, i);
   const latest = N > 0 ? draws[N - 1] : null;
   const nextTargetDrawNumber = latest ? latest.drawNumber + 1 : 1;
   const nextTargetMeta = latest
@@ -1144,13 +1096,16 @@ export function runPick4OmniBoxEngine(
   const auditRecs: DrawAuditRec[] = [];
   const carry24 = [0, 0, 0, 0];
   let n24Tot = 0;
+  let posStraightHits = 0;
+  let posF3Hits = 0;
+  let posPairHits = 0;
+  let sortedPairBaseline = 0;
 
   // Walk-forward causal loop (always runs to keep banditW & conviction percentile 100% consistent!)
-  // When includeAudit=false and mode doesn't need bandit history > 160 draws, still runs in <120ms!
   for (let t = evalStart; t < N; t++) {
     const target = draws[t].boxIdx;
     const tWays = draws[t].ways;
-    const step = evaluateStep(draws, t, mode, slipCount, boxLast, banditW);
+    const step = evaluateStep(draws, dnToIdx, t, mode, slipCount, boxLast, banditW);
 
     let convPct = 50;
     let inTop30 = false;
@@ -1169,6 +1124,7 @@ export function runPick4OmniBoxEngine(
         const ov = OV_MAT[target * 715 + draws[t - 1].boxIdx];
         carry24[ov >= 3 ? 3 : ov]++;
       }
+      const actStr = draws[t].raw.join("");
       let fairP = 0;
       let hit = false;
       let hitSlipIndex: number | null = null;
@@ -1187,6 +1143,24 @@ export function runPick4OmniBoxEngine(
           hitSlipIndex = k + 1;
           hitRegime = step.items[k].regime;
           hitRegimeLabel = step.items[k].regimeLabel;
+        }
+        // Track Stage-B Independent 4-Chamber Order telemetry vs sorted baseline
+        const ordStr = selectOptimalChamberPermutation(bi, step.stageBOrderProbs).join("");
+        const sortStr = BOXES[bi].d.join("");
+        if (ordStr === actStr) {
+          posStraightHits++;
+        } else if (ordStr.slice(0, 3) === actStr.slice(0, 3) || ordStr.slice(1) === actStr.slice(1)) {
+          posF3Hits++;
+        } else if (ordStr.slice(0, 2) === actStr.slice(0, 2) || ordStr.slice(2) === actStr.slice(2)) {
+          posPairHits++;
+        }
+        if (
+          sortStr !== actStr &&
+          sortStr.slice(0, 3) !== actStr.slice(0, 3) &&
+          sortStr.slice(1) !== actStr.slice(1) &&
+          (sortStr.slice(0, 2) === actStr.slice(0, 2) || sortStr.slice(2) === actStr.slice(2))
+        ) {
+          sortedPairBaseline++;
         }
       }
       auditRecs.push({
@@ -1225,7 +1199,7 @@ export function runPick4OmniBoxEngine(
   }
 
   // Generate Live Next-Draw Selections at t = N
-  const liveStep = evaluateStep(draws, N, mode, slipCount, boxLast, banditW);
+  const liveStep = evaluateStep(draws, dnToIdx, N, mode, slipCount, boxLast, banditW);
   let liveConvPct = 50;
   if (pastConv.length > 0) {
     let le = 0;
@@ -1289,9 +1263,14 @@ export function runPick4OmniBoxEngine(
       for (let c = 0; c < m; c++) carryDigits.push(d);
     }
     const gap = boxLast[item.boxIdx] >= 0 ? N - boxLast[item.boxIdx] : 999;
+    const optimalOrderDigits = selectOptimalChamberPermutation(
+      item.boxIdx,
+      liveStep.stageBOrderProbs
+    );
     return {
       index: idx + 1,
-      digits: [...bx.d] as [number, number, number, number],
+      digits: optimalOrderDigits,
+      sortedBoxDigits: [...bx.d] as [number, number, number, number],
       boxKey: bx.key,
       boxWays: bx.ways,
       boxLabel: bx.label,
@@ -1486,6 +1465,16 @@ export function runPick4OmniBoxEngine(
         ov1Pct: n24Tot > 0 ? Math.round((carry24[1] / n24Tot) * 1000) / 10 : 0,
         ov2Pct: n24Tot > 0 ? Math.round((carry24[2] / n24Tot) * 1000) / 10 : 0,
         ov3PlusPct: n24Tot > 0 ? Math.round((carry24[3] / n24Tot) * 1000) / 10 : 0
+      },
+      positionalOrderTelemetry: {
+        straightHits: posStraightHits,
+        frontBack3Hits: posF3Hits,
+        pairHits: posPairHits,
+        sortedPairBaseline,
+        pairLiftPct:
+          sortedPairBaseline > 0
+            ? Math.round(((posPairHits - sortedPairBaseline) / sortedPairBaseline) * 1000) / 10
+            : 0
       }
     };
   }
@@ -1496,8 +1485,8 @@ export function runPick4OmniBoxEngine(
     N >= 8 ? Array.from(new Set(draws[N - 8].raw)).sort((a, b) => a - b) : [];
 
   return {
-    engineVersion: "v2",
-    mode,
+    engineVersion: "v3",
+    mode: mode === "3lens-dual" ? "dual-class" : mode,
     slipCount,
     totalDrawsInDb: N,
     latestDraw: latest

@@ -35,11 +35,12 @@ export async function GET(request: NextRequest) {
     const modeParam = searchParams.get("mode");
     const mode: Pick4OmniMode =
       modeParam === "omni-24w" ||
-      modeParam === "3lens-dual" ||
       modeParam === "dual-class" ||
       modeParam === "carry-wave" ||
       modeParam === "bandit-steiner"
         ? modeParam
+        : modeParam === "3lens-dual"
+        ? "dual-class"
         : "omni-24w";
 
     const slipsParam = Number(searchParams.get("slips") || 20);

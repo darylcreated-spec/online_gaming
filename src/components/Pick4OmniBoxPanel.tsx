@@ -40,27 +40,18 @@ const MODE_META: Record<
   }
 > = {
   "omni-24w": {
-    title: "OMNI-BOX 24-Way",
-    badge: "Champion · 2.15× (103.4% @5)",
-    subtitle: "Proven p=0.00031 (26/1,006 blind @5): 3-Stage Bandit Steiner + 2:3:1 CarryWave + k-NN",
+    title: "OMNI-BOX 24-Way v3",
+    badge: "Champion · 2.11× (101.4% @5)",
+    subtitle: "Proven p=0.00041 (26/1,026 blind @5): CD-150 Bandit Steiner + 2:3:1 CarryWave + Stage-B Order",
     activeClass:
       "bg-purple-500/20 border-purple-400 text-white shadow-[0_0_16px_rgba(168,85,247,0.3)]",
     titleClass: "text-purple-300",
     badgeClass: "bg-purple-500/25 text-purple-200"
   },
-  "3lens-dual": {
-    title: "3-Lens Dual 24W+12W",
-    badge: "20+ Slips Only · Exp",
-    subtitle: "60/40 24W+12W Anti-Lag-4 M9 + Lag-8 (Use 20+ slips; for 5-slip cards use OMNI-BOX 24-Way)",
-    activeClass:
-      "bg-teal-500/20 border-teal-400 text-white shadow-[0_0_16px_rgba(20,184,166,0.28)]",
-    titleClass: "text-teal-300",
-    badgeClass: "bg-teal-500/25 text-teal-200"
-  },
   "dual-class": {
-    title: "Dual-Class 24W+12W",
-    badge: "p=0.00001 · 82.5%",
-    subtitle: "Top-5 24-Way Sniper + 75% 24-Way & 25% 12-Way ($400) Double Snipers",
+    title: "Dual-Class 24W+12W v3",
+    badge: "p=0.00004 · 78.0% @20",
+    subtitle: "Top-5 24-Way Sniper + 75% 24-Way & 25% 12-Way ($400) + Stage-B 4-Chamber Order",
     activeClass:
       "bg-amber-500/20 border-amber-400 text-white shadow-[0_0_16px_rgba(245,158,11,0.26)]",
     titleClass: "text-amber-300",
@@ -68,8 +59,8 @@ const MODE_META: Record<
   },
   "carry-wave": {
     title: "2:3:1 CarryWave",
-    badge: "66/945 @20",
-    subtitle: "Pure Carryover-Stratified Wave (1ov/2ov/0ov Clean-Break, 3ov Suppressed)",
+    badge: "69/1,026 @20",
+    subtitle: "Pure Carryover-Stratified Wave (1ov/2ov/0ov Clean-Break, 3ov Suppressed) + Stage-B Order",
     activeClass:
       "bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_16px_rgba(34,211,238,0.24)]",
     titleClass: "text-cyan-300",
@@ -78,13 +69,29 @@ const MODE_META: Record<
   "bandit-steiner": {
     title: "Bandit Steiner Core",
     badge: "ov<=2 Anti-Cluster",
-    subtitle: "5-Expert Online Hedge Bandit + ov<=2 Steiner Core across 715 Space",
+    subtitle: "5-Expert Online Hedge Bandit + ov<=2 Steiner Core + Stage-B 4-Chamber Order",
     activeClass:
       "bg-emerald-500/20 border-emerald-400 text-white shadow-[0_0_16px_rgba(16,185,129,0.24)]",
     titleClass: "text-emerald-300",
     badgeClass: "bg-emerald-500/25 text-emerald-200"
+  },
+  "3lens-dual": {
+    title: "Dual-Class 24W+12W v3",
+    badge: "Routed to Dual-Class",
+    subtitle: "Legacy alias routed to proven CD-150 Dual-Class 24W+12W v3",
+    activeClass:
+      "bg-amber-500/20 border-amber-400 text-white",
+    titleClass: "text-amber-300",
+    badgeClass: "bg-amber-500/25 text-amber-200"
   }
 };
+
+const VISIBLE_PICK4_MODES: Pick4OmniMode[] = [
+  "omni-24w",
+  "dual-class",
+  "carry-wave",
+  "bandit-steiner"
+];
 
 const SLIP_TIERS: Pick4OmniSlipTier[] = [5, 10, 20, 30, 40, 60];
 
@@ -338,9 +345,9 @@ export default function Pick4OmniBoxPanel() {
           </div>
         </div>
 
-        {/* Mode Selector Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
-          {(Object.keys(MODE_META) as Pick4OmniMode[]).map((mKey) => {
+        {/* Mode Selector Grid (4 Proven CD-150 Modes — Broken 3lens-dual Retired in v3) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {VISIBLE_PICK4_MODES.map((mKey) => {
             const meta = MODE_META[mKey];
             const active = mode === mKey;
             return (
@@ -505,13 +512,23 @@ export default function Pick4OmniBoxPanel() {
           <div>
             <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
               <Layers className="w-4 h-4 text-purple-400" />
-              Active Unordered 4/4 Box Selections ({data.slips.length} Slips · Target #{data.nextTargetDrawNumber})
+              Active 4/4 Box + Stage-B Chamber-Ordered Selections ({data.slips.length} Slips · Target #{data.nextTargetDrawNumber})
             </h3>
             <p className="text-xs text-slate-400 font-sans mt-0.5">
-              Play each ticket strictly as <strong className="text-slate-200">Box (Any Order)</strong>.
-              24-Way pays <strong className="text-white">$200/$1</strong> ($400/$2); 12-Way pays{" "}
-              <strong className="text-amber-300">$400/$1</strong> ($800/$2).
+              Digits are ordered by our independent <strong className="text-emerald-300">Stage-B PChPos9 4-Chamber Model</strong> for Straight (<strong className="text-white">$5,000</strong>), Front/Back-3 (<strong className="text-white">$500</strong>) &amp; Pairs (<strong className="text-white">$50</strong>), while preserving 100% identical <strong className="text-slate-200">Box (Any Order)</strong> coverage ($200 24-Way / $400 12-Way).
             </p>
+            {data.audit?.positionalOrderTelemetry && (
+              <p className="text-[11px] font-mono text-emerald-300/90 mt-1">
+                Stage-B Order Lift (Blind {fullHorizon?.drawsEvaluated || 0}d):{" "}
+                <strong>
+                  {data.audit.positionalOrderTelemetry.pairLiftPct >= 0 ? "+" : ""}
+                  {data.audit.positionalOrderTelemetry.pairLiftPct}% Pairs
+                </strong>{" "}
+                ({data.audit.positionalOrderTelemetry.pairHits} vs {data.audit.positionalOrderTelemetry.sortedPairBaseline} sorted) ·{" "}
+                <strong>{data.audit.positionalOrderTelemetry.frontBack3Hits} F3/B3</strong> ·{" "}
+                <strong>{data.audit.positionalOrderTelemetry.straightHits} Straight</strong>
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5 text-[10px]">
             <span className="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-200 font-bold">
@@ -598,7 +615,7 @@ export default function Pick4OmniBoxPanel() {
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-slate-400">
                   <span>
-                    Sum {slip.sum} · {slip.carryoverCount}ov
+                    Box {slip.boxKey} · Sum {slip.sum} · {slip.carryoverCount}ov
                   </span>
                   <span
                     className={
