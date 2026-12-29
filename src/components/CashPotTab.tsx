@@ -225,7 +225,7 @@ export default function CashPotTab() {
           { id: "lucky7", label: "LUCKY 7", icon: GitMerge },
           { id: "rng-lab", label: "RNG LAB", icon: Sliders },
           { id: "math", label: "MATHEMATICAL ENGINE", icon: Brain },
-          { id: "diff", label: "SUM-28 / DIFF ENGINE", icon: Sigma },
+          { id: "diff", label: "DIFF-20 / MIRROR ENGINE", icon: Sigma },
           { id: "audit", label: "100% QUANT AUDIT", icon: ShieldCheck },
           { id: "forensic", label: "FORENSIC ENGINE", icon: Cpu },
           { id: "wheeling", label: "WHEELING BUILDER", icon: ClipboardList },

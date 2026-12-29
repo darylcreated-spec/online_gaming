@@ -307,6 +307,9 @@ export default function PlayWheOmniStrikePanel() {
               </span>{" "}
               · Official NLCB Payout: $26 / $1 (72.2% Fair Baseline)
             </p>
+            <p className="text-xs text-amber-200/90 font-sans leading-relaxed max-w-3xl">
+              <strong className="text-white">In plain English:</strong> Ranks all 36 Chinapoo marks using strictly prior draws and recommends your top 5–12 marks for the upcoming time slot ($1 per mark pays $26 if any single mark hits).
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

@@ -448,7 +448,7 @@ export default function SettingsTab() {
               </p>
               <div className="border-t border-white/5 pt-2 mt-1 space-y-1.5 text-xs text-gray-400">
                 <div>
-                  <strong className="text-primary uppercase font-bold">● SYNC RECENT:</strong> Connects to NLCB, scrapes the latest draw results, and saves them to your database. **Use this to get today's drawings.**
+                  <strong className="text-primary uppercase font-bold">● SYNC RECENT:</strong> Connects to NLCB, scrapes the latest draw results, and saves them to your database. <strong className="text-white">Use this to get today&apos;s drawings.</strong>
                 </div>
                 <div>
                   <strong className="text-amber-400 uppercase font-bold">● SYNC FULL:</strong> Wipes and completely reconstructs the historical archive from 2001 to Present (takes 1–2 mins).

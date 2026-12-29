@@ -410,18 +410,18 @@ export default function Pick4Tab() {
                 <div key={pos} className="p-4 rounded-xl bg-slate-900/60 border border-purple-500/20 space-y-3">
                   <span className="text-xs font-black text-purple-300 uppercase">Position {pos} (Digit {pos})</span>
                   <div className="space-y-1.5 text-xs">
-                    {posData.slice(0, 5).map((item: any) => (
-                      <div key={item.digit} className="flex items-center justify-between">
-                        <span className="w-5 h-5 rounded bg-purple-500/20 text-purple-300 font-bold flex items-center justify-center text-xs">
+                    {posData.map((item: any) => (
+                      <div key={item.digit} className="flex items-center justify-between gap-2">
+                        <span className="w-5 h-5 rounded bg-purple-500/20 text-purple-300 font-bold flex items-center justify-center text-xs shrink-0">
                           {item.digit}
                         </span>
-                        <div className="w-24 bg-slate-800 rounded-full h-2 overflow-hidden mx-2">
+                        <div className="flex-1 bg-slate-800 rounded-full h-2 overflow-hidden">
                           <div
                             className="bg-purple-400 h-full rounded-full"
                             style={{ width: `${(item.count / maxFreq) * 100}%` }}
                           />
                         </div>
-                        <span className="text-xs text-gray-400">{item.count}</span>
+                        <span className="text-xs text-gray-400 tabular-nums shrink-0">{item.count}</span>
                       </div>
                     ))}
                   </div>

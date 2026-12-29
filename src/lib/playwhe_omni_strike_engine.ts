@@ -187,17 +187,27 @@ function logFact(n: number): number {
 }
 
 function binomialUpperTailP(n: number, k: number, p: number): number {
-  if (k <= 0 || n <= 0 || p <= 0 || p >= 1) return 1;
+  if (k <= 0 || n <= 0) return 1;
   if (k > n) return 0;
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
   const lfN = logFact(n);
   const lp = Math.log(p);
   const lq = Math.log(1 - p);
+  if (k <= Math.floor(n * p)) {
+    let leftSum = 0;
+    for (let i = k - 1; i >= 0; i--) {
+      const term = Math.exp(lfN - logFact(i) - logFact(n - i) + i * lp + (n - i) * lq);
+      leftSum += term;
+      if (term < 1e-15) break;
+    }
+    return Math.min(1, Math.max(0, 1 - leftSum));
+  }
   let sum = 0;
-  const cap = Math.min(n, k + 900);
-  for (let i = k; i <= cap; i++) {
+  for (let i = k; i <= n; i++) {
     const term = Math.exp(lfN - logFact(i) - logFact(n - i) + i * lp + (n - i) * lq);
     sum += term;
-    if (term < 1e-14 && i > k + 30) break;
+    if (term < 1e-15) break;
   }
   return Math.min(1, Math.max(0, sum));
 }
@@ -342,8 +352,9 @@ export function runPlayWheOmniStrikeEngine(
   // [2] Gap-Band 13-35 + Deep Drought 71+, [3] Classic CD12 Cooled-Hot, [4] All-Time Most-Won Gravity
   const banditW = new Float64Array([1.3, 1.2, 1.1, 1.0, 1.0]);
 
-  // Determine causal evaluation start (up to 10,000 draws when includeAudit=true; last 600 draws for Bandit warm-up when includeAudit=false)
-  const maxAuditH = includeAudit ? Math.min(10000, Math.max(0, N - 350)) : Math.min(600, Math.max(0, N - 350));
+  // Always use consistent causal Bandit warm-up depth independent of includeAudit
+  // so Consensus / Playbook / Engine Tracker match /api/playwhe/omni-strike bit-for-bit!
+  const maxAuditH = Math.min(10000, Math.max(0, N - 350));
   const evalStart = Math.max(300, N - maxAuditH);
 
   // Warm up incremental state strictly on [0 .. evalStart - 1]
@@ -627,7 +638,10 @@ export function runPlayWheOmniStrikeEngine(
     t3: number;
     allDays: Set<string>;
     hitDays: Set<string>;
-    convEntries: Array<{ conv: number; hit: boolean }>;
+    top50N: number;
+    top50Hits: number;
+    top25N: number;
+    top25Hits: number;
   }
 
   const hAccs: HorizonAcc[] = horizonDefs.map((h) => ({
@@ -640,7 +654,10 @@ export function runPlayWheOmniStrikeEngine(
     t3: 0,
     allDays: new Set<string>(),
     hitDays: new Set<string>(),
-    convEntries: []
+    top50N: 0,
+    top50Hits: 0,
+    top25N: 0,
+    top25Hits: 0
   }));
 
   // Rolling conviction history over last 2,000 draws for causal percentile calibration
@@ -669,7 +686,15 @@ export function runPlayWheOmniStrikeEngine(
     const pos = step.ranked.findIndex((z) => z.m === target);
     const isHit = pos >= 0 && pos < markCount;
 
-    // Live physics telemetry (strictly causal prior state)
+    // Live physics telemetry (strictly causal prior state) + strictly causal conviction percentile (< t)
+    let causalConvPct = 50;
+    if (recentConvScores.length >= 25) {
+      let below = 0;
+      for (let ci = 0; ci < recentConvScores.length; ci++) {
+        if (recentConvScores[ci] <= step.convScore) below++;
+      }
+      causalConvPct = Math.round((below / recentConvScores.length) * 100);
+    }
     if (t >= physStart) {
       const gap = lastSeenDn[target] > 0 ? draw.drawNumber - lastSeenDn[target] : 999;
       if (target === step.slPrev) physSameSlot++;
@@ -678,15 +703,26 @@ export function runPlayWheOmniStrikeEngine(
       if (gap === 1) physLag1++;
       else if (gap >= 2 && gap <= 12) physGap2to12++;
       else if (gap >= 13 && gap <= 35) physGap13to35++;
-      recentConvScores.push(step.convScore);
     }
+    recentConvScores.push(step.convScore);
+    if (recentConvScores.length > 2000) recentConvScores.shift();
 
     if (includeAudit) {
+      const isTop50Causal = causalConvPct >= 50;
+      const isTop25Causal = causalConvPct >= 75;
       for (const acc of hAccs) {
         if (t < acc.startIdx) continue;
         const rel = t - acc.startIdx;
         const third = rel < Math.floor(acc.len / 3) ? 1 : rel < Math.floor((acc.len * 2) / 3) ? 2 : 3;
         acc.allDays.add(draw.drawDate);
+        if (isTop50Causal) {
+          acc.top50N++;
+          if (isHit) acc.top50Hits++;
+        }
+        if (isTop25Causal) {
+          acc.top25N++;
+          if (isHit) acc.top25Hits++;
+        }
         if (isHit) {
           acc.hits++;
           if (third === 1) acc.t1++;
@@ -694,19 +730,11 @@ export function runPlayWheOmniStrikeEngine(
           else acc.t3++;
           acc.hitDays.add(draw.drawDate);
         }
-        acc.convEntries.push({ conv: step.convScore, hit: isHit });
       }
 
       if (t >= N - 25) {
-        // Compute causal conviction tier relative to prior recentConvScores
-        const priorLen = Math.max(1, recentConvScores.length - 1);
-        let below = 0;
-        for (let ci = 0; ci < recentConvScores.length - 1; ci++) {
-          if (recentConvScores[ci] <= step.convScore) below++;
-        }
-        const pct = Math.round((below / priorLen) * 100);
         const cTier: "HIGH" | "ELEVATED" | "STANDARD" =
-          pct >= 75 ? "HIGH" : pct >= 50 ? "ELEVATED" : "STANDARD";
+          causalConvPct >= 75 ? "HIGH" : causalConvPct >= 50 ? "ELEVATED" : "STANDARD";
         const stakeTT = markCount;
         const payoutTT = isHit ? 26 : 0;
         recentLog.push({
@@ -889,14 +917,11 @@ export function runPlayWheOmniStrikeEngine(
         (acc.t2 > fairThird ? 1 : 0) +
         (acc.t3 > fairThird ? 1 : 0);
 
-      // Conviction-gated hit rates (Top 50% and Top 25% draws by causal conviction)
-      const sortedC = [...acc.convEntries].sort((a, b) => b.conv - a.conv);
-      const n50 = Math.max(1, Math.floor(sortedC.length * 0.5));
-      const n25 = Math.max(1, Math.floor(sortedC.length * 0.25));
-      let h50 = 0;
-      for (let i = 0; i < n50; i++) if (sortedC[i].hit) h50++;
-      let h25 = 0;
-      for (let i = 0; i < n25; i++) if (sortedC[i].hit) h25++;
+      // Strictly causal conviction-gated hit rates (evaluated online strictly from prior scores < t)
+      const n50 = Math.max(1, acc.top50N);
+      const n25 = Math.max(1, acc.top25N);
+      const h50 = acc.top50Hits;
+      const h25 = acc.top25Hits;
 
       return {
         label: acc.label,

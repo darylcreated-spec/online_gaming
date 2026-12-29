@@ -1042,7 +1042,7 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                     type="number"
                     value={ticketDrawNum}
                     onChange={(e) => setTicketDrawNum(e.target.value)}
-                    placeholder={selectedGame === "win-for-life" ? "e.g. 447" : selectedGame === "play-whe" ? "e.g. 27178" : selectedGame === "cashpot" ? "e.g. 155" : selectedGame === "pick4" ? "e.g. 703" : "e.g. 2537"}
+                    placeholder={selectedGame === "win-for-life" ? "e.g. 520" : selectedGame === "play-whe" ? "e.g. 27839" : selectedGame === "cashpot" ? "e.g. 8009" : selectedGame === "pick4" ? "e.g. 16230" : "e.g. 2537"}
                     className="w-full bg-slate-950 border border-white/10 focus:border-primary focus:outline-none rounded-lg px-3.5 py-2 text-sm text-foreground"
                   />
                 </div>
@@ -1099,7 +1099,7 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                           : "bg-slate-900 text-gray-400 hover:text-white"
                       }`}
                     >
-                      Any Order Box (Up to $1,250)
+                      Any Order Box (Up to $1,200)
                     </button>
                   </div>
                   <span className="text-xs text-gray-500 font-mono hidden sm:inline">$1.00 BASE</span>
@@ -1195,7 +1195,7 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                                     key={numIdx}
                                     type="number"
                                     min="1"
-                                    max={selectedGame === "win-for-life" ? 28 : selectedGame === "cashpot" ? 20 : 36}
+                                    max={selectedGame === "win-for-life" ? 28 : selectedGame === "cashpot" ? 20 : 35}
                                     value={num}
                                     onChange={(e) => {
                                       const updated = [...multiPlays];
@@ -1216,14 +1216,14 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                               <input
                                 type="number"
                                 min="1"
-                                max={selectedGame === "win-for-life" ? 3 : selectedGame === "cashpot" ? 5 : 10}
+                                max={selectedGame === "win-for-life" ? 3 : selectedGame === "cashpot" ? 4 : 10}
                                 value={play.pb}
                                 onChange={(e) => {
                                   const updated = [...multiPlays];
                                   updated[playIdx].pb = e.target.value;
                                   setMultiPlays(updated);
                                 }}
-                                placeholder={selectedGame === "win-for-life" ? "CB" : selectedGame === "cashpot" ? "1-5" : "PB"}
+                                placeholder={selectedGame === "win-for-life" ? "CB" : selectedGame === "cashpot" ? "1-4" : "PB"}
                                 className="w-full text-center bg-slate-950 border border-white/10 focus:border-primary focus:outline-none rounded-lg py-1.5 text-xs text-foreground font-bold text-primary"
                               />
                             </div>
@@ -1294,11 +1294,11 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                   ) : selectedGame === "cashpot" ? (
                     <>
                       <div className="space-y-1.5">
-                        <label className="text-xs text-gray-500 uppercase tracking-wider font-semibold text-amber-400">Multiplier (1-5)</label>
+                        <label className="text-xs text-gray-500 uppercase tracking-wider font-semibold text-amber-400">Multiplier (1-4)</label>
                         <input
                           type="number"
                           min="1"
-                          max="5"
+                          max="4"
                           value={ticketPb}
                           onChange={(e) => setTicketPb(e.target.value)}
                           placeholder="e.g. 1"
@@ -1498,11 +1498,11 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                       </div>
                     </div>
                     <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                      <label className="text-xs text-gray-500 uppercase tracking-wider font-semibold block text-amber-400">Official Multiplier (1-5)</label>
+                      <label className="text-xs text-gray-500 uppercase tracking-wider font-semibold block text-amber-400">Official Multiplier (1-4)</label>
                       <input
                         type="number"
                         min="1"
-                        max="5"
+                        max="4"
                         value={manualWinningPb}
                         onChange={(e) => setManualWinningPb(e.target.value)}
                         placeholder="e.g. 1"
@@ -1816,7 +1816,7 @@ export default function CheckerTab({ initialTool = "scanner", onToolChange }: Ch
                       ? "Pick 4 Straight pays $5,000.00 TT per $1.00 wagered for exact 4-digit order."
                       : "Pick 4 Box pays out based on combination permutations (4-Way, 6-Way, 12-Way, or 24-Way)."
                     : selectedGame === "cashpot"
-                    ? "Cash Pot pays $100,000 for Match 5, with multiplier multiplying tiers 2 through 4!"
+                    ? "Cash Pot Match 5 wins the shared jackpot (no multiplier); Match 4 and Match 3 ($5 base) multiply by 1x–4x, while Match 2 pays $0."
                     : selectedGame === "win-for-life"
                     ? "Win for Life payouts include lump sums or ongoing monthly distributions depending on top tier hit."
                     : "Lotto Plus payouts are parimutuel and may vary based on actual draw sales and pool sizes."}

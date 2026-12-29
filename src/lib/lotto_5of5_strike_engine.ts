@@ -36,6 +36,8 @@
  *                       in the modern contiguous era.
  */
 
+import { getTTNonDrawHoliday } from "@/lib/nlcb_holidays";
+
 export type LottoStrikeMode =
   | "3lens-wide"
   | "dual-stage"
@@ -417,31 +419,47 @@ function makeRrf(
   return selectTopKSubset(cs, ss, K);
 }
 
-// Upper-tail binomial p-value P(X >= k | n, p)
+// Exact upper-tail binomial p-value P(X >= k | n, p) with left-tail complement branch
+// so underperforming horizons (k < n*p) accurately return p ~ 1.0 instead of early-exiting at 0!
+const LP_LOG_FACT = new Float64Array(4096);
+for (let i = 2; i < LP_LOG_FACT.length; i++) LP_LOG_FACT[i] = LP_LOG_FACT[i - 1] + Math.log(i);
+function lpLogFact(x: number): number {
+  if (x < LP_LOG_FACT.length) return LP_LOG_FACT[x];
+  return x * Math.log(x) - x + 0.5 * Math.log(2 * Math.PI * x);
+}
+
 function binomPValue(n: number, k: number, p: number): number {
   if (k <= 0) return 1;
+  if (k > n) return 0;
   if (p <= 0) return 0;
   if (p >= 1) return 1;
+  const lfN = lpLogFact(n);
   const logP = Math.log(p);
   const logQ = Math.log(1 - p);
-  const logFact = (x: number) => {
-    let s = 0;
-    for (let i = 2; i <= x; i++) s += Math.log(i);
-    return s;
-  };
+  const mean = n * p;
+  if (k <= Math.floor(mean)) {
+    // Sum left tail P(X <= k - 1) downward from peak-adjacent k - 1
+    let leftSum = 0;
+    for (let i = k - 1; i >= 0; i--) {
+      const term = Math.exp(lfN - lpLogFact(i) - lpLogFact(n - i) + i * logP + (n - i) * logQ);
+      leftSum += term;
+      if (term < 1e-15) break;
+    }
+    return Math.min(1, Math.max(0, 1 - leftSum));
+  }
   let sum = 0;
-  const upper = Math.min(n, k + 45);
-  for (let i = k; i <= upper; i++) {
-    const lf = logFact(n) - logFact(i) - logFact(n - i) + i * logP + (n - i) * logQ;
-    sum += Math.exp(lf);
+  for (let i = k; i <= n; i++) {
+    const term = Math.exp(lfN - lpLogFact(i) - lpLogFact(n - i) + i * logP + (n - i) * logQ);
+    sum += term;
+    if (term < 1e-15) break;
   }
   return Math.min(1, Math.max(0, sum));
 }
 
 function slipPayout(match: number, pbHit: boolean, include5: boolean): number {
   if (match === 5) return include5 ? (pbHit ? 2000000 : 10000) : 0;
-  if (match === 4) return pbHit ? 3000 : 250;
-  if (match === 3) return pbHit ? 200 : 25;
+  if (match === 4) return pbHit ? 1500 : 250;
+  if (match === 3) return pbHit ? 100 : 25;
   if (match === 2 && pbHit) return 15;
   if (match === 1 && pbHit) return 5;
   return 0;
@@ -456,13 +474,15 @@ function inferNextLottoDateAndDow(latestDrawDate: string): {
   if (Number.isNaN(base.getTime())) {
     return { nextDate: latestDrawDate, nextDow: 3, dayLabel: "Wednesday" };
   }
-  // Lotto Plus draws Wednesday (3) & Saturday (6) at 8:30 PM AST
-  for (let add = 1; add <= 7; add++) {
+  // Lotto Plus draws Wednesday (3) & Saturday (6) at 8:30 PM AST, skipping official NLCB non-draw holidays
+  for (let add = 1; add <= 14; add++) {
     const d = new Date(base.getTime() + add * 86400000);
     const dow = d.getUTCDay();
     if (dow === 3 || dow === 6) {
+      const iso = d.toISOString().slice(0, 10);
+      if (getTTNonDrawHoliday(iso).isHoliday) continue;
       return {
-        nextDate: d.toISOString().slice(0, 10),
+        nextDate: iso,
         nextDow: dow,
         dayLabel: dow === 6 ? "Saturday" : "Wednesday"
       };

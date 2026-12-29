@@ -510,30 +510,32 @@ export default function EngineBenchmarkTracker() {
           <div className="bg-[#171c20]/60 p-3 rounded-xl border border-slate-800">
             <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">Total Audited Draws</span>
             <span className="text-lg sm:text-xl font-bold font-mono text-white mt-0.5 block">
-              {data?.totalEvaluated || 0}
+              {loading && !data ? "—" : (data?.totalEvaluated ?? 0).toLocaleString()}
             </span>
           </div>
 
           <div className="bg-[#171c20]/60 p-3 rounded-xl border border-slate-800">
             <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">Overall Prize Win Rate</span>
             <span className="text-lg sm:text-xl font-bold font-mono text-emerald-400 mt-0.5 block">
-              {data?.overallWinRatePct || 0}%
+              {loading && !data ? "—" : `${data?.overallWinRatePct ?? 0}%`}
             </span>
           </div>
 
           <div className="bg-[#171c20]/60 p-3 rounded-xl border border-slate-800">
             <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">Net Simulated Profit</span>
             <span className={`text-lg sm:text-xl font-bold font-mono mt-0.5 block ${
-              (data?.totalSimulatedNetProfitTT || 0) >= 0 ? "text-emerald-400" : "text-rose-400"
+              loading && !data
+                ? "text-slate-400"
+                : (data?.totalSimulatedNetProfitTT || 0) >= 0 ? "text-emerald-400" : "text-rose-400"
             }`}>
-              ${(data?.totalSimulatedNetProfitTT || 0).toLocaleString()} TT
+              {loading && !data ? "—" : `$${(data?.totalSimulatedNetProfitTT || 0).toLocaleString()} TT`}
             </span>
           </div>
 
           <div className="bg-[#171c20]/60 p-3 rounded-xl border border-slate-800">
             <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">Active Regimes Tracked</span>
             <span className="text-lg sm:text-xl font-bold font-mono text-cyan-400 mt-0.5 block">
-              {data?.leaderboard.length || 0} Regimes
+              {loading && !data ? "—" : `${data?.leaderboard.length || 0} Regimes`}
             </span>
           </div>
         </div>
@@ -865,10 +867,10 @@ export default function EngineBenchmarkTracker() {
                             </div>
 
                             {/* 5-Draw Saturation */}
-                            <div className="p-2 rounded-lg bg-slate-950/80 border border-emerald-500/30 flex flex-col justify-between shadow-[0_0_10px_rgba(16,185,129,0.1)]">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs text-emerald-300 font-semibold">5-Draw Saturation</span>
-                                <span className="text-xs px-1 rounded bg-emerald-500/20 text-emerald-400 font-bold">OPTIMAL</span>
+                            <div className="p-2 rounded-lg bg-slate-950/80 border border-emerald-500/30 flex flex-col justify-between shadow-[0_0_10px_rgba(16,185,129,0.1)] min-w-0 overflow-hidden">
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <span className="text-xs text-emerald-300 font-semibold leading-tight">5-Draw Window</span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold shrink-0">BEST</span>
                               </div>
                               <span className="text-sm font-bold text-emerald-400 mt-1">
                                 {pick.multi_draw_window_rates.window_5_draw}%
@@ -2102,9 +2104,13 @@ export default function EngineBenchmarkTracker() {
                                 </span>
                               );
                             })}
-                            {audit.predicted_powerball !== undefined && (
+                            {audit.predicted_powerball !== undefined && audit.predicted_powerball !== null && (
                               <span className="px-2 py-0.5 rounded text-xs font-sans font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                                {audit.game_key === "win-for-life" ? `Cash Ball ${audit.predicted_powerball}` : `Powerball ${audit.predicted_powerball}`}
+                                {audit.game_key === "cashpot"
+                                  ? `Multiplier ${audit.predicted_powerball}x`
+                                  : audit.game_key === "win-for-life"
+                                  ? `Cash Ball ${audit.predicted_powerball}`
+                                  : `Powerball ${audit.predicted_powerball}`}
                               </span>
                             )}
                           </div>
@@ -2121,7 +2127,11 @@ export default function EngineBenchmarkTracker() {
                             ))}
                             {audit.actual_powerball && (
                               <span className="px-2 py-0.5 rounded text-xs font-sans bg-slate-900 text-amber-300">
-                                {audit.game_key === "win-for-life" ? `Cash Ball ${audit.actual_powerball}` : `Powerball ${audit.actual_powerball}`}
+                                {audit.game_key === "cashpot"
+                                  ? `Multiplier ${audit.actual_powerball}x`
+                                  : audit.game_key === "win-for-life"
+                                  ? `Cash Ball ${audit.actual_powerball}`
+                                  : `Powerball ${audit.actual_powerball}`}
                               </span>
                             )}
                           </div>

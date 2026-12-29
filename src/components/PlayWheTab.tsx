@@ -701,6 +701,18 @@ export default function PlayWheTab({
         </button>
 
         <button
+          onClick={() => setSubTab("translator")}
+          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold font-mono tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+            subTab === "translator"
+              ? "bg-amber-500 text-slate-950 font-black shadow-[0_0_15px_rgba(245,158,11,0.3)]"
+              : "text-amber-300 hover:text-amber-200 hover:bg-amber-500/10"
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          CHINAPOO DICTIONARY
+        </button>
+
+        <button
           onClick={() => setSubTab("lucky7")}
           className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold font-mono tracking-wider transition-all whitespace-nowrap cursor-pointer ${
             subTab === "lucky7"
@@ -794,18 +806,6 @@ export default function PlayWheTab({
         >
           <TrendingUp className="w-3.5 h-3.5" />
           RELATIONSHIP MAP
-        </button>
-
-        <button
-          onClick={() => setSubTab("translator")}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold font-mono tracking-wider transition-all whitespace-nowrap cursor-pointer ${
-            subTab === "translator"
-              ? "bg-amber-500 text-slate-950 font-black shadow-[0_0_15px_rgba(245,158,11,0.3)]"
-              : "text-gray-400 hover:text-amber-300 hover:bg-amber-500/10"
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          CHINAPOO DICTIONARY
         </button>
         
         <button
@@ -2093,7 +2093,7 @@ export default function PlayWheTab({
                     <span className="text-xs font-bold font-mono uppercase tracking-widest text-cyan-400">Lag Autocorrelation</span>
                   </div>
                   <p className="text-xs text-gray-400 font-mono leading-snug">
-                    Top Lag-3 Cycle Signals: {Array.isArray(stats?.advancedStats?.autocorrelation?.lag3) ? stats.advancedStats.autocorrelation.lag3.slice(0, 4).map((a: any) => `#${a.number}`).join(", ") : "Active"}
+                    Top Lag-3 Cycle Signals: {Array.isArray(stats?.advancedStats?.autocorrelation?.lag3) && stats.advancedStats.autocorrelation.lag3.length > 0 ? stats.advancedStats.autocorrelation.lag3.slice(0, 4).map((a: any) => `#${String(a.num ?? a.number ?? "").padStart(2, "0")}`).join(", ") : "Active"}
                   </p>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold font-mono bg-cyan-950/40 border-cyan-500/30 text-cyan-300">
                     Lag-3 &amp; Lag-4 ACF Active
@@ -2107,7 +2107,9 @@ export default function PlayWheTab({
                     <span className="text-xs font-bold font-mono uppercase tracking-widest text-amber-400">Entropy Score</span>
                   </div>
                   {(() => {
-                    const ratio = stats.advancedStats.entropy?.marks?.ratio || 0;
+                    const entropyObj = stats.advancedStats.entropy?.marks ?? stats.advancedStats.entropy;
+                    const ratio = Number(entropyObj?.ratio ?? 0);
+                    const signalLabel = String(entropyObj?.signal || "moderate").toUpperCase();
                     const pct = Math.round(ratio * 100);
                     const color = pct < 85 ? "#34d399" : pct > 95 ? "#f87171" : "#fbbf24";
                     return (
@@ -2119,7 +2121,7 @@ export default function PlayWheTab({
                           <span>Predictable (0%)</span><span>Random (100%)</span>
                         </div>
                         <p className="text-xs font-bold font-mono" style={{ color }}>
-                          {pct}% — {stats.advancedStats.entropy?.marks?.signal?.toUpperCase()}
+                          {pct}% — {signalLabel}
                         </p>
                       </>
                     );

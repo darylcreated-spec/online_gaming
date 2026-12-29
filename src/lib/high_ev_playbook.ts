@@ -135,19 +135,22 @@ function getAstClockMeta(now: Date = new Date()) {
   const td = String(tomorrowAst.getUTCDate()).padStart(2, "0");
   const tomorrowDateIso = `${ty}-${tm}-${td}`;
 
-  const isSureCall = dow === 1 || dow === 4 || dow === 6;
+  // Evening rollover: Cash Pot / WFL draw at 7:00 PM AST (19:00); Lotto Plus at 8:30 PM AST (20:30)
+  const cpTargetDow = h24 >= 19 ? tomorrowAst.getUTCDay() : dow;
+  const isSureCall = cpTargetDow === 1 || cpTargetDow === 4 || cpTargetDow === 6;
   const nextSureCallDayLabel =
-    dow === 0
+    cpTargetDow === 1 || cpTargetDow === 4 || cpTargetDow === 6
+      ? h24 >= 19
+        ? weekdays[cpTargetDow]
+        : "Today"
+      : cpTargetDow === 0
       ? "Monday"
-      : dow === 1
-      ? "Today"
-      : dow === 2 || dow === 3
+      : cpTargetDow === 2 || cpTargetDow === 3
       ? "Thursday"
-      : dow === 4
-      ? "Today"
-      : dow === 5
-      ? "Saturday"
-      : "Today";
+      : "Saturday";
+
+  const lpTargetDow = h24 > 20 || (h24 === 20 && ast.getUTCMinutes() >= 30) ? tomorrowAst.getUTCDay() : dow;
+  const wflTargetDow = h24 >= 19 ? tomorrowAst.getUTCDay() : dow;
 
   return {
     astDateIso: `${y}-${m}-${d}`,
@@ -157,8 +160,8 @@ function getAstClockMeta(now: Date = new Date()) {
     astTimeLabel: `${h12}:${min} ${ampm} AST`,
     isSureCall,
     nextSureCallDayLabel,
-    isLottoPlusNight: dow === 3 || dow === 6,
-    isWinForLifeNight: dow === 2 || dow === 5
+    isLottoPlusNight: lpTargetDow === 3 || lpTargetDow === 6,
+    isWinForLifeNight: wflTargetDow === 2 || wflTargetDow === 5
   };
 }
 
@@ -219,7 +222,7 @@ function scoreLockedEngineOnDraw(
       const m = sl.filter((x) => actSet.has(x)).length;
       if (m > bestMatch) bestMatch = m;
       const mult = Math.max(1, Math.min(4, Number(actualBonus || 1)));
-      if (m === 5) payout += 25000;
+      if (m === 5) payout += 40000;
       else if (m === 4) payout += 75 * mult;
       else if (m === 3) payout += 5 * mult;
     } else if (game === "win-for-life") {
@@ -236,8 +239,8 @@ function scoreLockedEngineOnDraw(
       if (m > bestMatch) bestMatch = m;
       const pbHit = bVal !== undefined && actualBonus !== undefined && Number(bVal) === Number(actualBonus);
       if (m === 5) payout += pbHit ? 2000000 : 10000;
-      else if (m === 4) payout += pbHit ? 3000 : 250;
-      else if (m === 3) payout += pbHit ? 200 : 25;
+      else if (m === 4) payout += pbHit ? 1500 : 250;
+      else if (m === 3) payout += pbHit ? 100 : 25;
       else if (m === 2 && pbHit) payout += 15;
       else if (m === 1 && pbHit) payout += 5;
     }
@@ -949,6 +952,14 @@ export async function buildHighEvPlaybook(): Promise<HighEvPlaybookReport> {
       copyLines = lockedSlips.slips.slice(0, 5).map(
         (s, i) => `Line ${i + 1}: ${s.map(pad2).join("-")} | CB ${lockedSlips.bonusBalls?.[i] || wflFusion?.slips[i]?.cashBall || topCb}`
       );
+    } else if (wflFusion && !wflLeader.championEngineName.includes("Quant 100%")) {
+      const fSlips = wflFusion.slips.slice(0, 5);
+      visualSlips = fSlips.slice(0, 2).map((s) => ({
+        balls: s.numbers,
+        bonus: s.cashBall || topCb,
+        bonusLabel: "CB"
+      }));
+      copyLines = fSlips.map((s, i) => `Line ${i + 1}: ${s.numbers.map(pad2).join("-")} | CB ${s.cashBall || topCb}`);
     } else {
       const wflQuant = computeWinForLifeQuant100Engine(
         wflDraws.map((d: any) => ({

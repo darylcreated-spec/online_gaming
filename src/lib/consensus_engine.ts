@@ -254,7 +254,7 @@ function scoreOfficialSlipPayoutTT(
   }
   if (game === "cashpot") {
     const mult = Math.max(1, Math.min(4, Number(actualBonus || 1)));
-    if (matchCount === 5) return { matchCount, payoutTT: 25000, isWin: true }; // No multiplier on Match 5
+    if (matchCount === 5) return { matchCount, payoutTT: 40000, isWin: true }; // No multiplier on Match 5
     if (matchCount === 4) return { matchCount, payoutTT: 75 * mult, isWin: true };
     if (matchCount === 3) return { matchCount, payoutTT: 5 * mult, isWin: true };
     return { matchCount, payoutTT: 0, isWin: false };
@@ -265,8 +265,8 @@ function scoreOfficialSlipPayoutTT(
       actualBonus !== undefined &&
       Number(slipBonus) === Number(actualBonus);
     if (matchCount === 5) return { matchCount, payoutTT: pbHit ? 2000000 : 10000, isWin: true };
-    if (matchCount === 4) return { matchCount, payoutTT: pbHit ? 3000 : 250, isWin: true };
-    if (matchCount === 3) return { matchCount, payoutTT: pbHit ? 200 : 25, isWin: true };
+    if (matchCount === 4) return { matchCount, payoutTT: pbHit ? 1500 : 250, isWin: true };
+    if (matchCount === 3) return { matchCount, payoutTT: pbHit ? 100 : 25, isWin: true };
     if (matchCount === 2 && pbHit) return { matchCount, payoutTT: 15, isWin: true };
     if (matchCount === 1 && pbHit) return { matchCount, payoutTT: 5, isWin: true };
     return { matchCount, payoutTT: 0, isWin: false };
@@ -828,10 +828,26 @@ async function reconcileAndLoadLocks(
   const drawByNum = new Map<number, TrevorHistoricalDraw>();
   for (const d of histDraws) drawByNum.set(d.drawNumber, d);
 
-  const rows = await query<any>(
-    "SELECT * FROM consensus_pre_draw_locks WHERE game_key = ? ORDER BY target_draw_number DESC LIMIT 200",
-    [game]
-  );
+  const [recentRows, olderPendingRows] = await Promise.all([
+    query<any>(
+      "SELECT * FROM consensus_pre_draw_locks WHERE game_key = ? ORDER BY target_draw_number DESC LIMIT 500",
+      [game]
+    ),
+    query<any>(
+      "SELECT * FROM consensus_pre_draw_locks WHERE game_key = ? AND status = 'PENDING'",
+      [game]
+    )
+  ]);
+  const seenRowIds = new Set<number>();
+  const rows: any[] = [];
+  for (const r of [...(recentRows || []), ...(olderPendingRows || [])]) {
+    const rid = Number(r.id);
+    if (!seenRowIds.has(rid)) {
+      seenRowIds.add(rid);
+      rows.push(r);
+    }
+  }
+  rows.sort((a, b) => Number(b.target_draw_number) - Number(a.target_draw_number));
 
   const out: LockedPreDrawRecord[] = [];
 
@@ -855,15 +871,21 @@ async function reconcileAndLoadLocks(
       actualBonus = actual.bonus;
       consensusTicketMatch = scoreSlipAgainstActual(game, consensusTicket, actual.numbers);
 
+      let topPayout = -1;
       let topMatch = -1;
       let topEng = "";
       let topSlip: number[] = [];
 
       for (const eng of engineSummaries) {
-        for (const slip of eng.slips || []) {
-          const m = scoreSlipAgainstActual(game, slip, actual.numbers);
-          if (m > topMatch) {
-            topMatch = m;
+        if (eng.engineKey === "trevor-engine") continue;
+        const slips = eng.slips || [];
+        for (let si = 0; si < slips.length; si++) {
+          const slip = slips[si];
+          const slipBonus = eng.bonusBalls ? eng.bonusBalls[si] : undefined;
+          const scored = scoreOfficialSlipPayoutTT(game, slip, slipBonus, actual.numbers, actual.bonus);
+          if (scored.payoutTT > topPayout || (scored.payoutTT === topPayout && scored.matchCount > topMatch)) {
+            topPayout = scored.payoutTT;
+            topMatch = scored.matchCount;
             topEng = eng.engineName;
             topSlip = slip;
           }

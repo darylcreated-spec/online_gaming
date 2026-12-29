@@ -171,7 +171,7 @@ export default function LottoPlus5of5StrikePanel() {
         ? `Stratified 10/10 Powerballs (PB 01-10 in frequency rank order; Line #1 = PB ${pbStr})`
         : `Most-Won Powerball Attached After: PB ${pbStr}`;
     const lines = [
-      `Lotto Plus 5/5 Strike Engine v2 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel} ${data.nextTargetDrawDate})`,
+      `Lotto Plus 5/5 Strike Engine v3 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel} ${data.nextTargetDrawDate})`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 5} TT)`,
       pbDesc,
       `Active Hot Core (dr<8): ${data.activeHotCore15.slice(0, 10).map((n) => String(n).padStart(2, "0")).join(" ")}`,
@@ -247,7 +247,7 @@ export default function LottoPlus5of5StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Strike Engine v2
+                5/5 Strike Engine v3
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -263,8 +263,11 @@ export default function LottoPlus5of5StrikePanel() {
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Lotto Plus 5/5 3-Lens Split-HC &amp; Dual-Stage 324,632-Space Jackpot Engine
+              Lotto Plus 5/5 Strike Engine v3 (3-Lens &amp; Master 6-Leg RRF)
             </h2>
+            <p className="text-xs sm:text-sm text-sky-200/90 leading-relaxed max-w-3xl">
+              <strong className="text-white">In plain English:</strong> Optimizes your 5 main balls (1–35) independently first, then spreads all 10 Powerballs (1–10) across your slips so you never miss a Powerball multiplier on a hitting line.
+            </p>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               Pure 5-ball optimization across{" "}
               <strong className="text-sky-300 font-mono">324,632</strong> combinations (Powerball

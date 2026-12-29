@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 interface SyndicateTabProps {
-  onSelectGame?: (game: "welcome" | "lotto-plus" | "play-whe" | "win-for-life" | "syndicate" | "scanner" | "settings") => void;
+  onSelectGame?: (game: "welcome" | "lotto-plus" | "play-whe" | "win-for-life" | "cashpot" | "pick4" | "syndicate" | "scanner" | "settings") => void;
 }
 
 export default function SyndicateTab({ onSelectGame }: SyndicateTabProps) {
@@ -931,8 +931,10 @@ export default function SyndicateTab({ onSelectGame }: SyndicateTabProps) {
                     className="w-full bg-slate-900 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-primary uppercase"
                   >
                     <option value="lotto-plus">Lotto Plus</option>
-                    <option value="play-whe">Play Whe</option>
+                    <option value="cashpot">Cash Pot</option>
                     <option value="win-for-life">Win For Life</option>
+                    <option value="play-whe">Play Whe</option>
+                    <option value="pick4">Pick 4</option>
                   </select>
                 </div>
                 <div className="space-y-1">

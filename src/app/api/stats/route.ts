@@ -54,24 +54,29 @@ export async function GET(request: Request) {
     
     const gapFreqs: Record<number, number> = {};
     
-    // Calculate frequencies and gaps
+    // Calculate frequencies and gaps (strictly within current 5/35 + 1/10 format)
     draws.forEach(draw => {
-      // Main numbers
-      mainFreqs[draw.num1]++;
-      mainFreqs[draw.num2]++;
-      mainFreqs[draw.num3]++;
-      mainFreqs[draw.num4]++;
-      mainFreqs[draw.num5]++;
+      // Main numbers (ignore legacy pre-2009 ball 36 so coldNumbers never shows NaN / 36())
+      [draw.num1, draw.num2, draw.num3, draw.num4, draw.num5].forEach((n) => {
+        const val = Number(n);
+        if (val >= 1 && val <= 35) mainFreqs[val]++;
+      });
       
       // Powerball
-      pbFreqs[draw.powerball]++;
+      const pbVal = Number(draw.powerball);
+      if (pbVal >= 1 && pbVal <= 10) pbFreqs[pbVal]++;
       
       // Gaps (Deltas)
-      const sortedNums = [draw.num1, draw.num2, draw.num3, draw.num4, draw.num5].sort((a, b) => a - b);
-      const deltas = calculateDeltas(sortedNums);
-      deltas.forEach(gap => {
-        gapFreqs[gap] = (gapFreqs[gap] || 0) + 1;
-      });
+      const sortedNums = [draw.num1, draw.num2, draw.num3, draw.num4, draw.num5]
+        .map(Number)
+        .filter((v) => v >= 1 && v <= 35)
+        .sort((a, b) => a - b);
+      if (sortedNums.length === 5) {
+        const deltas = calculateDeltas(sortedNums);
+        deltas.forEach(gap => {
+          gapFreqs[gap] = (gapFreqs[gap] || 0) + 1;
+        });
+      }
     });
     
     // Format main frequencies list for Recharts

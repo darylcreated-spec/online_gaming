@@ -179,7 +179,7 @@ export default function CashPot5of5StrikePanel() {
     if (!data) return;
     triggerHaptic("selection");
     const lines = [
-      `Cash Pot 5/5 Strike Engine v3 — Target Draw #${data.nextTargetDrawNumber}`,
+      `Cash Pot 5/5 Strike Engine v6 — Target Draw #${data.nextTargetDrawNumber}`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips`,
       `Active 14-Ball Core: ${data.activeCore14.map((n) => String(n).padStart(2, "0")).join(" ")}`,
       `Eliminated 6 Balls: ${data.eliminated6.map((n) => String(n).padStart(2, "0")).join(" ")}`,
@@ -201,7 +201,7 @@ export default function CashPot5of5StrikePanel() {
       <div className="rounded-2xl border border-yellow-500/25 bg-[#0a0f1a] p-8 flex flex-col items-center justify-center gap-3 text-center">
         <RefreshCw className="w-6 h-6 text-yellow-400 animate-spin" />
         <div className="text-sm font-bold text-white">
-          Executing Cash Pot 5/5 Strike Engine v3 (RRF-6 Consensus + Tri-Manifold v3)
+          Executing Cash Pot 5/5 Strike Engine v6 (V5 OMEGA + V6 APEX + RRF-6)
         </div>
         <div className="text-xs text-slate-400 font-mono">
           Running zero-lookahead walk-forward audit across live Turso archive...
@@ -242,7 +242,7 @@ export default function CashPot5of5StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                5/5 Strike Engine v4
+                5/5 Strike Engine v6
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -264,16 +264,10 @@ export default function CashPot5of5StrikePanel() {
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              Cash Pot 5/5 V4 Forensic-RRF &amp; SureCall/Standard Regime Engine
+              Cash Pot 5/5 V6 APEX &amp; OMEGA Strike Engine
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-              Pure 5/5 ball-hit engine operating directly across all{" "}
-              <strong className="text-yellow-300 font-mono">15,504</strong> combinations without
-              multiplier constraints. Unifies{" "}
-              <strong className="text-cyan-300">6-Manifold Reciprocal Rank Fusion</strong>,{" "}
-              <strong className="text-purple-300">2-Parent Genetic Crossover &amp; Vote Stacking</strong>,{" "}
-              <strong className="text-amber-300">Carryover + Multi-Lag Waves</strong>, and{" "}
-              <strong className="text-emerald-300">Zero-Pair Spread Coverage</strong>.
+              <strong className="text-emerald-300">In plain English:</strong> Pick a strategy mode and budget ($25–$100 at $5/slip) to get ready-to-play 5-ball Cash Pot tickets built from 15,504 combinations with non-overlapping coverage, timed around Mon/Thu/Sat Sure Call 2x–4x Multiplier nights.
             </p>
           </div>
 
@@ -316,7 +310,7 @@ export default function CashPot5of5StrikePanel() {
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-              5/5 Hunting Architecture (6 Orthogonal Modes)
+              5/5 Hunting Architecture (8 Strategy Modes)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {(["v5-omega", "v6-apex", "v4-forensic-rrf", "rrf6", "tri-manifold", "genetic", "focus", "spread"] as StrikeOverlapMode[]).map(
@@ -1015,8 +1009,8 @@ export default function CashPot5of5StrikePanel() {
           gameName={`Cash Pot 5/5 ${MODE_META[data.mode].title}`}
           targetDrawNumber={data.nextTargetDrawNumber}
           slips={data.slips.map((s) => s.numbers)}
-          unitCostTT={4}
-          multiplierIncluded={false}
+          unitCostTT={5}
+          multiplierIncluded={true}
         />
       )}
     </div>

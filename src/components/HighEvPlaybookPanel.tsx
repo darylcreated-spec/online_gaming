@@ -129,7 +129,7 @@ function actionPillStyle(tier: PlaybookActionTier): string {
   }
 }
 
-/** Crisp SVG Radial Strength Ring Gauge */
+/** Crisp SVG Radial Signal Index Gauge (0-100 timing & activity index, NOT win probability) */
 function SignalRing({
   score,
   label,
@@ -145,35 +145,43 @@ function SignalRing({
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-      <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
-        <circle
-          cx="28"
-          cy="28"
-          r={radius}
-          fill="none"
-          stroke="rgba(255,255,255,0.08)"
-          strokeWidth="4"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          style={{ transition: "stroke-dashoffset 600ms ease-out" }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="text-xs font-black font-mono text-white tabular-nums">{clamped}</span>
-        <span className="text-[8px] font-sans font-bold uppercase tracking-tight text-slate-400 mt-0.5">
-          {label}
-        </span>
+    <div
+      className="flex flex-col items-center shrink-0"
+      title={`Signal Index ${clamped}/100 (${label}) — Daily timing, multiplier & form index. This is NOT a win percentage.`}
+    >
+      <div className="relative w-14 h-14 flex items-center justify-center">
+        <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+          <circle
+            cx="28"
+            cy="28"
+            r={radius}
+            fill="none"
+            stroke="rgba(255,255,255,0.08)"
+            strokeWidth="4"
+          />
+          <circle
+            cx="28"
+            cy="28"
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            style={{ transition: "stroke-dashoffset 600ms ease-out" }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+          <span className="text-xs font-black font-mono text-white tabular-nums">{clamped}</span>
+          <span className="text-[8px] font-sans font-bold uppercase tracking-tight text-slate-400 mt-0.5">
+            {label}
+          </span>
+        </div>
       </div>
+      <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500 -mt-0.5">
+        INDEX
+      </span>
     </div>
   );
 }
@@ -663,8 +671,13 @@ export default function HighEvPlaybookPanel({ onSelectGame }: HighEvPlaybookPane
                 </div>
 
                 {/* Budget + Adapted Leader Strip */}
-                <div className="flex items-center justify-between gap-2 text-xs font-sans px-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-sans px-0.5">
                   <span className="font-semibold text-slate-100">{card.budgetHeadline}</span>
+                  {card.adaptedChampionLabel && (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-900 border border-white/10 text-slate-300 truncate max-w-[190px]" title={`Active leading model: ${card.adaptedChampionLabel}`}>
+                      {card.adaptedChampionLabel}
+                    </span>
+                  )}
                 </div>
 
                 {/* TACTILE VISUAL PICKS AREA */}

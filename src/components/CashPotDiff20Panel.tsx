@@ -45,11 +45,11 @@ export default function CashPotDiff20Panel() {
       if (json.success && json.data) {
         setData(json.data);
       } else {
-        setError(json.error || "Failed to load Cash Pot Sum-28 / Diff quantitative data.");
+        setError(json.error || "Failed to load Cash Pot Diff-20 / Mirror quantitative data.");
       }
     } catch (err: any) {
-      console.error("Error loading Cash Pot Sum-28 engine:", err);
-      setError(err.message || "Network error loading Cash Pot Sum-28 engine.");
+      console.error("Error loading Cash Pot Diff-20 engine:", err);
+      setError(err.message || "Network error loading Cash Pot Diff-20 engine.");
     } finally {
       setLoading(false);
     }
@@ -89,10 +89,10 @@ export default function CashPotDiff20Panel() {
         <RefreshCw className="w-10 h-10 text-yellow-400 animate-spin" />
         <div className="text-center space-y-1">
           <p className="text-sm font-mono font-bold text-white tracking-widest uppercase">
-            Executing Cash Pot Sum-28 / Diff-20 Quantitative Engine
+            Executing Cash Pot Diff-20 / Mirror Quantitative Engine
           </p>
           <p className="text-xs font-mono text-gray-400">
-            Evaluating Z_20 dual inversions, CRT Galois rings, Sum-28 harmonic bridges &amp; backtesting 5 formula sets...
+            Evaluating Z_20 mirror inversions (21 − x), CRT modular rings, and harmonic bridges across 5 formula sets...
           </p>
         </div>
       </div>
@@ -155,7 +155,7 @@ export default function CashPotDiff20Panel() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
                 <Sigma className="w-3.5 h-3.5 text-yellow-400" />
-                Sum-28 / Diff-20 Quant System
+                Diff-20 / Mirror Quant System
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" />
@@ -166,7 +166,7 @@ export default function CashPotDiff20Panel() {
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              Cash Pot Sum-28 Difference Transformation
+              Cash Pot Diff-20 Mirror Transformation
             </h2>
             <p className="text-xs text-gray-400 max-w-3xl leading-relaxed">
               Mirror-pair number balance (21 minus each number) combined with balanced number group splits to build 5 structured play sets.

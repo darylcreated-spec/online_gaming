@@ -192,7 +192,7 @@ export default function WinForLife6of6StrikePanel() {
         ? "Stratified 1-2-3 Cash Balls"
         : `Most-Won Cash Ball: CB 0${data.mostWonCashBall}`;
     const lines = [
-      `Win For Life 6/6 Strike Engine v3 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel})`,
+      `Win For Life 6/6 Strike Engine v4 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDayLabel})`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Slips ($${data.slipCount * 10} TT)`,
       `Cash Ball Overlay: ${cbLabel}`,
       `Active 16-Ball Native Core: ${data.activeCore16.map((n) => String(n).padStart(2, "0")).join(" ")}`,
@@ -256,7 +256,7 @@ export default function WinForLife6of6StrikePanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-black uppercase tracking-wider font-mono">
                 <Crosshair className="w-3.5 h-3.5" />
-                6/6 Strike Engine v3
+                6/6 Strike Engine v3 / v4
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold font-mono">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -272,6 +272,9 @@ export default function WinForLife6of6StrikePanel() {
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
               Win For Life 6/6 V3 OMEGA Tri-Sniper &amp; V4 APEX Zero-Halo Engine
             </h2>
+            <p className="text-xs sm:text-sm text-emerald-200/90 leading-relaxed max-w-3xl">
+              <strong className="text-white">In plain English:</strong> Builds balanced 6-ball sets (1–28) at $10/slip first, then overlays the Cash Ball (1, 2, or 3) as an independent pick so your Cash Ball choice never distorts main-ball coverage.
+            </p>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               Pure 6-ball evaluation across all{" "}
               <strong className="text-emerald-300 font-mono">376,740</strong> combinations with{" "}

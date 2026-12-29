@@ -28,6 +28,7 @@ import EngineBenchmarkTracker from "@/components/EngineBenchmarkTracker";
 import GameHeaderBanner from "@/components/GameHeaderBanner";
 import PushNotificationBell from "@/components/PushNotificationBell";
 import MemberCheckInPill from "@/components/MemberCheckInPill";
+import QuickStartGuideModal, { GuideTabKey } from "@/components/QuickStartGuideModal";
 import { Activity, BarChart2, Calendar, ClipboardList, Camera, HelpCircle, ChevronDown, Layers, Compass, RefreshCw, Users, Brain, Flame, Binary, ShieldCheck, Cpu, Zap, Gamepad2, Menu, X, DollarSign, Crosshair, GitMerge, Sliders } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import { getCacheItem, setCacheItem } from "@/lib/idb_cache";
@@ -112,6 +113,14 @@ export default function Home() {
   
   const [mobileSheet, setMobileSheet] = useState<null | "games" | "more">(null);
   const [desktopGamesOpen, setDesktopGamesOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<GuideTabKey>("start");
+
+  const openGuide = (tab: GuideTabKey = "start") => {
+    triggerHaptic("selection");
+    setGuideTab(tab);
+    setGuideOpen(true);
+  };
 
   const isGameTab = ["lotto-plus", "play-whe", "win-for-life", "cashpot", "pick4", "fast-cash"].includes(activeTab);
 
@@ -563,8 +572,18 @@ export default function Home() {
           </nav>
         </div>
 
-        {/* Right: Alerts & Member Check-In (Desktop + Mobile) */}
+        {/* Right: Guide, Alerts & Member Check-In (Desktop + Mobile) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => openGuide("start")}
+            className="h-9 px-2.5 sm:px-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 hover:text-sky-200 text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            title="How this app works, what each tab does, and plain-English glossary"
+            aria-label="Open Quick-Start Guide and Glossary"
+          >
+            <HelpCircle className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Guide</span>
+          </button>
           <MemberCheckInPill />
           <PushNotificationBell />
         </div>
@@ -663,13 +682,14 @@ export default function Home() {
         {activeTab === "welcome" && (
           <div className="tab-content-enter">
             <WelcomeTab 
+              onOpenGuide={openGuide}
               onSelectGame={(game) => {
                 if ((game as string) === "scanner-query") {
                   setUtilitySubTool("nl-query");
                   setActiveTab("scanner");
                 } else {
                   if (game === "scanner") setUtilitySubTool("scanner");
-                  setActiveTab(game);
+                  handleTabChange(game);
                 }
               }} 
             />
@@ -1089,6 +1109,14 @@ export default function Home() {
           <span className="text-[10px] font-semibold">Settings</span>
         </button>
       </nav>
+
+      {/* Global Quick-Start Guide, Tab Map & Plain-English Glossary */}
+      <QuickStartGuideModal
+        isOpen={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        initialTab={guideTab}
+        onNavigate={(tab) => handleTabChange(tab as any)}
+      />
 
     </div>
   );

@@ -360,17 +360,26 @@ function logFact(n: number): number {
 
 function binomUpperTailPValue(n: number, k: number, p: number): number {
   if (n <= 0 || k <= 0) return 1;
+  if (k > n) return 0;
   if (p <= 0) return 0;
   if (p >= 1) return 1;
   const lfN = logFact(n);
   const lp = Math.log(p);
   const lq = Math.log(1 - p);
+  if (k <= Math.floor(n * p)) {
+    let leftSum = 0;
+    for (let i = k - 1; i >= 0; i--) {
+      const val = Math.exp(lfN - logFact(i) - logFact(n - i) + i * lp + (n - i) * lq);
+      leftSum += val;
+      if (val < 1e-15) break;
+    }
+    return Math.min(1, Math.max(0, 1 - leftSum));
+  }
   let sum = 0;
-  const limit = Math.min(n, k + 260);
-  for (let i = k; i <= limit; i++) {
+  for (let i = k; i <= n; i++) {
     const val = Math.exp(lfN - logFact(i) - logFact(n - i) + i * lp + (n - i) * lq);
     sum += val;
-    if (val < 1e-15 && i > k + 10) break;
+    if (val < 1e-15) break;
   }
   return Math.min(1, Math.max(0, sum));
 }

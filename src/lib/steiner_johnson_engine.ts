@@ -35,6 +35,8 @@
  *    maximizing unshared pari-mutuel Match-4 & Jackpot EV with ZERO loss in win probability.
  */
 
+import { getTTNonDrawHoliday } from "@/lib/nlcb_holidays";
+
 export type SteinerGameKey = "cashpot" | "win-for-life" | "lotto-plus";
 
 export interface SteinerPortfolioResult {
@@ -64,12 +66,13 @@ export interface SureCallDayInfo {
 
 // === PROVEN GLOBAL-OPTIMUM STEINER-JOHNSON TEMPLATES (1-indexed vertices) ===
 
+// Exact 5,450 / 15,504 = 35.1522% Match 3+, 2.45% Match 4+, MaxOverlap = 1, 20/20 balls
 export const CASHPOT_STEINER_5: number[][] = [
   [1, 2, 3, 4, 5],
   [1, 6, 7, 8, 9],
   [2, 10, 11, 12, 13],
   [3, 14, 15, 16, 17],
-  [4, 6, 10, 18, 19],
+  [4, 6, 18, 19, 20],
 ];
 
 // Exact 9,820 / 15,504 = 63.3385% Match 3+, 760 / 15,504 = 4.9020% Match 4+, MaxOverlap = 1, 20/20 balls
@@ -129,6 +132,15 @@ export const CASHPOT_STEINER_20: number[][] = [
   [1, 5, 11, 12, 17],
 ];
 
+// Win For Life (6 of 28) 5-Slip Optimal: Exact 164,790 / 376,740 = 43.7410% Match 3+, MaxOverlap = 1, 28/28 balls
+export const WFL_STEINER_5: number[][] = [
+  [1, 2, 3, 4, 5, 6],
+  [7, 8, 9, 10, 11, 12],
+  [13, 14, 15, 16, 17, 18],
+  [19, 20, 21, 22, 23, 24],
+  [1, 7, 25, 26, 27, 28],
+];
+
 // Win For Life (6 of 28): Exact 72.13% Match 3+, 9.55% Match 4+ (Global Ceiling), MaxOverlap = 1, 28/28 balls
 export const WFL_STEINER_10: number[][] = [
   [3, 5, 8, 18, 21, 27],
@@ -170,9 +182,14 @@ export function getCashPotSureCallStatus(referenceDate?: Date): SureCallDayInfo 
   const astMs = now.getTime() - 4 * 60 * 60 * 1000;
   const astDate = new Date(astMs);
   const hourAST = astDate.getUTCHours();
-  // Cash Pot Evening draw is at 19:00 AST; after 19:00, target is tomorrow
+  // Cash Pot Evening draw is at 19:00 AST; after 19:00, target is tomorrow (skipping official NLCB non-draw holidays)
   const targetAst = new Date(astMs);
   if (hourAST >= 19) {
+    targetAst.setUTCDate(targetAst.getUTCDate() + 1);
+  }
+  for (let guard = 0; guard < 10; guard++) {
+    const iso = targetAst.toISOString().slice(0, 10);
+    if (!getTTNonDrawHoliday(iso).isHoliday) break;
     targetAst.setUTCDate(targetAst.getUTCDate() + 1);
   }
   const dow = targetAst.getUTCDay(); // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
@@ -353,7 +370,7 @@ export function generateOptimalSteinerPortfolio(
       jackpotOddsStr = "1 in 1,550";
     }
   } else if (game === "win-for-life") {
-    template = slipCount === 5 ? WFL_STEINER_10.slice(0, 5) : WFL_STEINER_10;
+    template = slipCount === 5 ? WFL_STEINER_5 : WFL_STEINER_10;
     exactMatch3Pct = slipCount === 5 ? 43.74 : 72.13;
     exactMatch4Pct = slipCount === 5 ? 4.78 : 9.55;
     exactAnyPrizePct = exactMatch3Pct;
@@ -361,9 +378,9 @@ export function generateOptimalSteinerPortfolio(
     jackpotOddsStr = slipCount === 5 ? "1 in 226,044" : "1 in 113,022";
   } else {
     template = slipCount === 5 ? LOTTO_STEINER_10.slice(0, 5) : LOTTO_STEINER_10;
-    exactMatch3Pct = slipCount === 5 ? 6.95 : 13.68;
-    exactMatch4Pct = slipCount === 5 ? 0.23 : 0.46;
-    exactAnyPrizePct = slipCount === 5 ? 38.4 : 62.93; // With full 10-PB stratification
+    exactMatch3Pct = slipCount === 5 ? 6.93 : 13.70;
+    exactMatch4Pct = slipCount === 5 ? 0.23 : 0.47;
+    exactAnyPrizePct = slipCount === 5 ? 33.44 : 63.02; // Exact over 3,246,320 outcomes (5 or 10 distinct PBs)
     jackpotOddsStr = slipCount === 5 ? "1 in 649,264" : "1 in 324,632";
   }
 

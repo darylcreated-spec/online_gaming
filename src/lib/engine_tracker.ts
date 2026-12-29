@@ -470,12 +470,8 @@ export function evaluatePredictionAgainstDraw(
       });
       if (overlap > bestWheelMatch) bestWheelMatch = overlap;
 
-      // Official $1 Pick 4 Box/Straight grading ONLY (no multi-wager Front/Back 3 or Pair free-ride on a $1 stake)
-      if (sStr === actStr && simulatedPayoutTT < 5000) {
-        isPrize = 1;
-        prizeTier = "STRAIGHT ($5,000 TT)";
-        simulatedPayoutTT = 5000.0;
-      } else if (sSorted === actSorted) {
+      // Official $1 Pick 4 Box grading ONLY (no free $5,000 Straight on a $1 Box wager; $5,000 applies strictly to 4-of-a-kind Quads)
+      if (sSorted === actSorted) {
         const boxInfo = getPick4BoxType(actualNums);
         if (simulatedPayoutTT < boxInfo.payout) {
           isPrize = 1;
@@ -485,9 +481,9 @@ export function evaluatePredictionAgainstDraw(
       }
     }
   } else if (gameKey === "cashpot") {
-    // Official NLCB Cash Pot rules: Match 3 ($5 base x mult), Match 4 (~$75 pari-mutuel est. x mult), Match 5 Jackpot ($25,000+ NO mult).
+    // Official NLCB Cash Pot rules: Match 3 ($5 base x mult), Match 4 (~$75 pari-mutuel est. x mult), Match 5 Jackpot ($40,000 NO mult).
     // Match 2 pays $0 (no prize) in real NLCB Cash Pot.
-    const maxEvalLines = (wheelSlips && wheelSlips.length > 5) || simulatedBetTT >= 30 ? Math.min(20, wheelSlips?.length || 10) : 5;
+    const maxEvalLines = Math.max(1, Math.min(20, Math.round((simulatedBetTT || 25) / 5)));
     const playableLines = buildPlayableLines(predNums, wheelSlips || [], maxEvalLines, 5);
     matchCount = predNums.filter(n => actualSet.has(n)).length;
     const mult = actualPowerball && actualPowerball >= 1 ? Math.min(4, actualPowerball) : 1;
@@ -500,7 +496,7 @@ export function evaluatePredictionAgainstDraw(
       if (m > bestWheelMatch) bestWheelMatch = m;
       if (m > highestMatch) highestMatch = m;
       if (m === 5) {
-        totalCashPayout += 25000.0; // Multiplier does NOT apply to Match 5 Jackpot
+        totalCashPayout += 40000.0; // Multiplier does NOT apply to Match 5 Jackpot
         winningSlipCount++;
       } else if (m === 4) {
         totalCashPayout += 75.0 * mult; // Pari-mutuel Match 4 realistic base estimate
@@ -517,7 +513,7 @@ export function evaluatePredictionAgainstDraw(
       const multTag = mult > 1 ? ` x${mult}` : "";
       const slipTag = winningSlipCount > 1 ? ` [${winningSlipCount} Slips]` : "";
       if (highestMatch === 5) {
-        prizeTier = `MATCH 5 JACKPOT ($25,000+ TT)${slipTag}`;
+        prizeTier = `MATCH 5 JACKPOT ($40,000 TT)${slipTag}`;
       } else if (highestMatch === 4) {
         prizeTier = `MATCH 4 (~$75 TT${multTag})${slipTag}`;
       } else {
@@ -531,8 +527,8 @@ export function evaluatePredictionAgainstDraw(
 
     const scoreLottoLine = (m: number, pbMatch: boolean): { payout: number; tier: string } => {
       if (m === 5) return { payout: pbMatch ? 2000000.0 : 10000.0, tier: pbMatch ? "MATCH 5 + Powerball JACKPOT ($2M TT)" : "MATCH 5 ($10,000+ TT)" };
-      if (m === 4) return { payout: pbMatch ? 3000.0 : 250.0, tier: pbMatch ? "MATCH 4 + Powerball ($3,000 TT)" : "MATCH 4 ($250 TT)" };
-      if (m === 3) return { payout: pbMatch ? 200.0 : 25.0, tier: pbMatch ? "MATCH 3 + Powerball ($200 TT)" : "MATCH 3 ($25 TT)" };
+      if (m === 4) return { payout: pbMatch ? 1500.0 : 250.0, tier: pbMatch ? "MATCH 4 + Powerball ($1,500 TT)" : "MATCH 4 ($250 TT)" };
+      if (m === 3) return { payout: pbMatch ? 100.0 : 25.0, tier: pbMatch ? "MATCH 3 + Powerball ($100 TT)" : "MATCH 3 ($25 TT)" };
       if (m === 2 && pbMatch) return { payout: 15.0, tier: "MATCH 2 + Powerball ($15 TT)" };
       if (m === 1 && pbMatch) return { payout: 5.0, tier: "MATCH 1 + Powerball ($5 TT)" };
       return { payout: 0, tier: "NONE" };
@@ -2360,9 +2356,11 @@ export async function reconcileAndGradeEnginePredictions(): Promise<{ verifiedCo
         }
       } else if (
         gameKey === "lotto-plus" &&
-        (pred.engine_key === "strike-lp-3lens-wide" || pred.engine_key === "strike-lp-master-rrf")
+        (pred.engine_key === "strike-lp-3lens-wide" ||
+          pred.engine_key === "strike-lp-master-rrf" ||
+          pred.engine_key === "apex-master")
       ) {
-        // Exact causal all-time 10/10 Stratified Powerball permutation strictly < targetDraw
+        // Exact causal all-time 10/10 Stratified Powerball permutation strictly < targetDraw (covers all 1..10 PBs!)
         try {
           const allPbRows = await query<any>(
             "SELECT powerball FROM draws WHERE CAST(draw_number AS INTEGER) < ?",
@@ -2388,8 +2386,7 @@ export async function reconcileAndGradeEnginePredictions(): Promise<{ verifiedCo
         }
       } else if (
         gameKey === "lotto-plus" &&
-        (pred.engine_key === "apex-master" ||
-          pred.engine_key === "forensic-engine" ||
+        (pred.engine_key === "forensic-engine" ||
           pred.engine_key === "trevor-engine" ||
           pred.engine_key === "lucky-7")
       ) {
@@ -4017,11 +4014,11 @@ export async function getEngineLeaderboardStats(
           .sort((a, b) => a - b);
       } catch {}
 
-      // Compute Weibull renewal bonus ball rotation for games with a bonus/multiplier
+      // Compute Weibull renewal bonus ball rotation for games with a bonus/multiplier (Cash Pot is strictly 1x-4x!)
       let bonusRotation: number[] | undefined = undefined;
       try {
         if (g === "lotto-plus" || g === "cashpot" || g === "win-for-life") {
-          const maxVal = g === "lotto-plus" ? 10 : (g === "cashpot" ? 5 : 3);
+          const maxVal = g === "lotto-plus" ? 10 : (g === "cashpot" ? 4 : 3);
           let bonusHistory: number[] = [];
           if (g === "lotto-plus") {
             const pbRows = await query<any>("SELECT powerball FROM draws ORDER BY CAST(draw_number AS INTEGER) DESC LIMIT 30").catch(() =>
@@ -4410,7 +4407,7 @@ export async function computeMultiDrawHorizonVerification(
             payout_tt: 0
           });
         } else {
-          const lineCnt = Math.max(1, wheelSlips.length);
+          const lineCnt = g === "play-whe" ? Math.max(1, predNums.length) : Math.max(1, wheelSlips.length);
           const betTT =
             g === "win-for-life"
               ? lineCnt * 10
@@ -4424,7 +4421,9 @@ export async function computeMultiDrawHorizonVerification(
             raw.predicted_powerball !== undefined
               ? Array.from({ length: lineCnt }, () => Number(raw.predicted_powerball))
               : g === "lotto-plus" &&
-                (raw.engine_key === "strike-lp-3lens-wide" || raw.engine_key === "strike-lp-master-rrf")
+                (raw.engine_key === "strike-lp-3lens-wide" ||
+                  raw.engine_key === "strike-lp-master-rrf" ||
+                  raw.engine_key === "apex-master")
               ? Array.from({ length: lineCnt }, (_, idx) => (idx % 10) + 1)
               : undefined;
           const evalRes = evaluatePredictionAgainstDraw(

@@ -11,7 +11,10 @@ import {
   Mail,
   Copy,
   Check,
-  ShieldCheck
+  ShieldCheck,
+  Cpu,
+  HelpCircle,
+  BookOpen
 } from "lucide-react";
 import { CHINAPOO_CHART } from "@/lib/playwhe";
 import QuickPickEngine from "@/components/QuickPickEngine";
@@ -29,15 +32,17 @@ export type GameKey =
   | "cashpot"
   | "pick4"
   | "fast-cash"
+  | "engine-tracker"
   | "syndicate"
   | "scanner"
   | "settings";
 
 interface WelcomeTabProps {
   onSelectGame?: (game: GameKey) => void;
+  onOpenGuide?: (tab?: "start" | "tabs" | "glossary") => void;
 }
 
-export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
+export default function WelcomeTab({ onSelectGame, onOpenGuide }: WelcomeTabProps) {
   const [mounted, setMounted] = useState(false);
   const [clock, setClock] = useState<Date>(() => new Date(0));
   const [emailCopied, setEmailCopied] = useState(false);
@@ -138,8 +143,34 @@ export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
               </span>
             </div>
             <p className="text-sm text-slate-300 font-sans leading-relaxed">
-              Understand exact odds, compare ticket budgets, and remove overlapping plays.
+              Every NLCB draw is random — see exact odds, remove overlapping tickets, and track verified results.
             </p>
+            {onOpenGuide && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("selection");
+                    onOpenGuide("start");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 text-xs font-semibold font-sans transition cursor-pointer"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>How This App Works</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("selection");
+                    onOpenGuide("glossary");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 hover:text-white text-xs font-semibold font-sans transition cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Plain-English Glossary</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -149,24 +180,33 @@ export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
               num: "01",
               label: "Pick Game",
               color: "text-sky-400",
+              tab: "start" as const,
               desc: "Compare Cash Pot, Lotto Plus, Win For Life, Play Whe, Pick 4, and Fast Cash costs and draw schedules."
             },
             {
               num: "02",
               label: "Check Odds",
               color: "text-emerald-400",
+              tab: "start" as const,
               desc: "See exact mathematical prize odds, your chance of winning nothing, and the non-overlapping budget curve."
             },
             {
               num: "03",
               label: "Play",
               color: "text-amber-400",
+              tab: "tabs" as const,
               desc: "Copy, download, or print Panel A to E play sheets and play at any official NLCB Lotto booth."
             }
           ].map((step) => (
-            <div
+            <button
+              type="button"
               key={step.num}
-              className="relative group px-3 py-2 rounded-lg bg-[#070b14] border border-white/[0.06] md:hover:border-white/20 text-slate-200 font-semibold transition cursor-default text-center sm:text-left"
+              onClick={() => {
+                triggerHaptic("selection");
+                onOpenGuide?.(step.tab);
+              }}
+              className="relative group px-3 py-2 rounded-lg bg-[#070b14] border border-white/[0.08] hover:border-sky-400/40 text-slate-200 font-semibold transition cursor-pointer text-center sm:text-left"
+              title={`${step.num} ${step.label}: ${step.desc}`}
             >
               <span className={`${step.color} font-mono font-bold mr-1`}>{step.num}</span>
               <span>{step.label}</span>
@@ -176,8 +216,9 @@ export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
                   {step.label}
                 </div>
                 {step.desc}
+                <div className="mt-1.5 text-[11px] text-sky-400 font-semibold">Click to open full guide →</div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </header>
@@ -653,7 +694,26 @@ export default function WelcomeTab({ onSelectGame }: WelcomeTabProps) {
       </section>
 
       {/* 4. Helpful Player Tools */}
-      <section aria-label="Player Tools" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <section aria-label="Player Tools" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => navigate("engine-tracker")}
+          className="text-left p-5 rounded-2xl bg-[#0a0f1a] border border-white/[0.08] hover:border-cyan-400/40 transition flex items-start gap-3.5 cursor-pointer group"
+        >
+          <div className="p-2.5 rounded-xl bg-slate-900 border border-white/10 text-cyan-400 shrink-0">
+            <Cpu className="w-5 h-5" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <h3 className="text-base font-bold text-white font-sans flex items-center gap-1.5">
+              <span>Engine Scoreboard</span>
+              <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-400 transition" />
+            </h3>
+            <p className="text-sm text-slate-400 font-sans leading-relaxed">
+              See which models actually win on live draws — locked before draw time and audited automatically.
+            </p>
+          </div>
+        </button>
+
         <button
           type="button"
           onClick={() => navigate("scanner")}

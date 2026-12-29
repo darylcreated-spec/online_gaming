@@ -184,10 +184,10 @@ export async function GET(request: Request) {
       }))
       .sort((a, b) => b.posteriorProb - a.posteriorProb);
 
-    // Kelly Criterion — Play Whe pays 24x on a $1 bet
-    // Estimated win prob = top-5 picks from Bayesian posterior
+    // Kelly Criterion — Official Play Whe pays $26 gross on a $1 bet (25:1 net).
+    // Across a 5-mark spread ($5 staked, $26 return on 1 hit), net odds b = (26 / 5) - 1 = 4.2.
     const top5BayesianProb = bayesianList.slice(0, 5).reduce((s, b) => s + b.posteriorProb / 100, 0);
-    const kelly = computeKellyCriterion(top5BayesianProb, 24, 100);
+    const kelly = computeKellyCriterion(top5BayesianProb, 26 / 5 - 1, 100);
 
     // Monte Carlo — simulate coverage of top-5 Bayesian picks
     const top5Nums = bayesianList.slice(0, 5).map(b => b.number);

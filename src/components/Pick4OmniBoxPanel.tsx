@@ -167,7 +167,7 @@ export default function Pick4OmniBoxPanel() {
     if (!data) return;
     triggerHaptic("selection");
     const lines = [
-      `Pick 4 4/4 OMNI-BOX Engine v1 — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDrawDate} ${data.nextTargetTimeSlot})`,
+      `Pick 4 4/4 OMNI-BOX Engine (${data.engineVersion}) — Target Draw #${data.nextTargetDrawNumber} (${data.nextTargetDrawDate} ${data.nextTargetTimeSlot})`,
       `Mode: ${MODE_META[data.mode].title} | ${data.slipCount} Unordered Box Slips ($${data.portfolioStats.stakePer1TT} @ $1 / $${data.portfolioStats.stakePer2TT} @ $2)`,
       `Conviction Gate: ${data.conviction.percentile}th pct (${data.conviction.label}) | Top-4 Hot Digits: ${data.conviction.top4Digits.join(", ")}`,
       ...data.slips.map(
@@ -199,7 +199,7 @@ export default function Pick4OmniBoxPanel() {
           Running 715-Space 4/4 OMNI-BOX Walk-Forward Calibration...
         </p>
         <p className="text-xs font-mono text-slate-400 max-w-md">
-          Computing 4-Chamber Bayesian Marginalization, CD-150 Unrecombined Cooldown, Online Hedge Bandit, and 2:3:1 CarryWave across 945 blind draws.
+          Computing 4-Chamber Bayesian Marginalization, CD-150 Cooldown, Stage-B Chamber Order, and Online Hedge Bandit across live blind draws.
         </p>
       </div>
     );
@@ -263,7 +263,7 @@ export default function Pick4OmniBoxPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-200 text-[11px] font-black uppercase tracking-wider">
                 <Crosshair className="w-3.5 h-3.5" />
-                715-SPACE 4/4 BOX ENGINE v2
+                715-SPACE 4/4 BOX ENGINE v3
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 border border-white/10 text-slate-300 text-[11px] font-bold">
                 ORDER-INVARIANT ANY ORDER
@@ -278,9 +278,12 @@ export default function Pick4OmniBoxPanel() {
 
             <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
               Pick 4{" "}
-              <span className="text-purple-300">4/4 OMNI-BOX</span> Strike Terminal — Target{" "}
+              <span className="text-purple-300">4/4 OMNI-BOX v3</span> Strike Terminal — Target{" "}
               <span className="text-amber-300">#{data.nextTargetDrawNumber}</span>
             </h2>
+            <p className="text-xs text-purple-200/90 font-sans leading-relaxed max-w-3xl">
+              <strong>In plain English:</strong> Generates Any-Order Box combinations ($200 for 24-Way all-different digits; $400 for 12-Way one pair) with each digit ordered into its highest-scoring chamber so you also maximize Pair/Straight bonus coverage.
+            </p>
             <p className="text-xs text-slate-300 font-sans leading-relaxed max-w-3xl">
               Next Draw:{" "}
               <strong className="text-white font-mono">
